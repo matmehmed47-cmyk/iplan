@@ -74,6 +74,16 @@ h1{font-size:22px;text-align:center;margin-bottom:6px}
 .k3{background:linear-gradient(135deg,#f08a24,#ffb15c)}.k4{background:linear-gradient(135deg,#3b6cf6,#6fa0ff)}
 .siradaki{background:#fff;border-radius:18px;padding:14px;margin-top:14px;box-shadow:0 1px 4px #0000000a}
 .siradaki .bolum{margin:0 0 8px}
+.k5{background:linear-gradient(135deg,#e0527e,#ff8fae)}
+.karo .say{font-style:normal;font-size:12px;font-weight:800;background:#ffffff33;padding:3px 8px;border-radius:999px;align-self:flex-start}
+.karo-ust{display:flex;justify-content:space-between;align-items:flex-start}
+.alt2 .ev{color:var(--mor)}
+.plan-kart{background:linear-gradient(135deg,#3b6cf6,#6fa0ff);color:#fff;border-radius:20px;padding:16px;margin-top:6px}
+.plan-kart b{font-size:19px}.plan-kart small{display:block;opacity:.9;margin-top:3px;font-size:13px}
+.hafta-tablo{background:#fff;border-radius:16px;padding:6px 12px;margin-top:10px}
+.hafta-tablo div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--cizgi);font-size:14px;font-weight:600}
+.hafta-tablo div:last-child{border:0}.hafta-tablo span{color:var(--soluk);font-weight:700}
+.duzenle{margin-top:12px;background:#fff;border:2px dashed #cfc8f3;color:var(--mor);text-align:center;border-radius:14px;padding:12px;font-weight:800;font-size:15px}
 /* ekleme ekranı */
 .form-ust{display:flex;align-items:center;gap:10px;margin:6px 0 14px}.form-ust .geri{font-size:22px}.form-ust b{font-size:20px}
 .alan{margin-bottom:16px}
@@ -92,11 +102,94 @@ h1{font-size:22px;text-align:center;margin-bottom:6px}
 <h1>iPlan · Yeni tasarım</h1>
 <p class="ust-aciklama">Üç seçenek var. Üstteki düğmelerle aralarında geçiş yap. <b>Sarı numaralar</b> neyin ne işe yaradığını gösteriyor, açıklaması telefonun altında.</p>
 <div class="sekmeler">
-  <button class="acik" data-s="1">Seçenek 1</button><button data-s="2">Seçenek 2</button><button data-s="3">Seçenek 3</button>
+  <button class="acik" data-s="4">⭐ Birleşik</button><button data-s="1">1</button><button data-s="2">2</button><button data-s="3">3</button>
 </div>
 
+
+<!-- ================= BİRLEŞİK ================= -->
+<section class="secenek acik" id="s4">
+  <h2 class="baslik">⭐ Birleşik (3 + 2)</h2>
+  <p class="ozet">Ana sayfada <b>büyük renkli düğmeler</b>, altta her ekranda duran <b>Ana sayfa · ＋ · Takvim</b> çubuğu.</p>
+  <div class="telefonlar">
+    <div class="tel-kap"><div class="tel-ad">Ana sayfa</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="ust"><div><div class="tarih">4 ARALIK CUMA</div><div class="selam">Merhaba Mehmetnur</div></div><div class="cark">⚙️</div></div>
+        <div class="siradaki" style="margin-top:12px"><div class="bolum">SIRADAKİ İŞ</div>
+          <div class="is" style="box-shadow:none;padding:0;margin:0"><div class="yuvarlak"></div><div><div class="ad">Özgür Hoca'yı ara</div><div class="alt">🔔 16:00</div></div><div class="mini-btn">Yaptım</div></div>
+        </div>
+        <div class="karolar" style="gap:10px;margin-top:12px">
+          <div class="karo k1" style="height:118px"><div class="karo-ust"><span>☀️</span><em class="say">1 / 3</em></div><div><b>Bugün</b><small>Yapacaklarım</small></div></div>
+          <div class="karo k4" style="height:118px"><div class="karo-ust"><span>🇬🇧</span><em class="say">🔥 18</em></div><div><b>Planım</b><small>Open English</small></div></div>
+          <div class="karo k3" style="height:118px"><div class="karo-ust"><span>📊</span><em class="say">5 / 6</em></div><div><b>Haftam</b><small>Neler yaptım</small></div></div>
+          <div class="karo k5" style="height:118px"><div class="karo-ust"><span>🏠</span></div><div><b style="white-space:nowrap">Eve geldim</b><small>30 dk sonra hatırlat</small></div></div>
+        </div>
+      </div>
+      <div class="alt2"><div class="secili"><span>🏠</span>Ana sayfa</div><div class="arti">＋</div><div class=""><span>📅</span>Takvim</div></div>
+      <div class="etiket" data-n="1" style="top:30px;right:8px">Sağ üstteki çark: Ayarlar (bildirim izinleri, ara verme)</div>
+      <div class="etiket" data-n="2" style="top:96px;left:8px">Sıradaki iş: “Yaptım”a bas, biter</div>
+      <div class="etiket" data-n="3" style="top:232px;right:8px">Renkli düğmeler: dokun, o bölüm açılır</div>
+      <div class="etiket" data-n="4" style="bottom:62px;right:110px">Ortadaki ＋: yeni iş/not ekle (her ekranda var)</div>
+    </div></div></div>
+
+    <div class="tel-kap"><div class="tel-ad">“Bugün”e dokununca</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="form-ust"><span class="geri">←</span><b>Bugün yapacaklarım</b></div>
+        <div class="ilerleme" style="margin-top:0"><div class="cubuk"><i style="width:33%"></i></div><small>1 / 3 bitti</small></div>
+        <div class="is kalan"><div class="yuvarlak"></div><div><div class="ad">Haber metni</div><div class="alt">Dün kalmıştı</div></div><div class="mini-btn">Bugüne al</div></div>
+        <div class="is bitti"><div class="yuvarlak tik">✓</div><div><div class="ad">Canlı ders</div><div class="alt">🇬🇧 Open English · 25 dk</div></div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Özgür Hoca'yı ara</div><div class="alt">🔔 hatırlatma var</div></div><div class="saat">16:00</div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Annemlere uğra</div><div class="alt">gün içinde</div></div></div>
+      </div>
+      <div class="alt2"><div class=""><span>🏠</span>Ana sayfa</div><div class="arti">＋</div><div class=""><span>📅</span>Takvim</div></div>
+      <div class="etiket" data-n="1" style="top:34px;left:8px">← Geri: ana sayfaya dön</div>
+      <div class="etiket" data-n="2" style="top:136px;left:8px">Sarı kutu: dünden kalan iş, “Bugüne al” ile taşı</div>
+      <div class="etiket" data-n="3" style="top:206px;left:8px">Yuvarlağa dokun → yapıldı ✓</div>
+      <div class="etiket" data-n="4" style="top:280px;right:8px">İşe uzun bas: Düzenle / Başka güne taşı / Sil</div>
+    </div></div></div>
+
+    <div class="tel-kap"><div class="tel-ad">Takvim (alttan)</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="ust"><div><div class="tarih">TAKVİM</div><div class="selam">Aralık 2026</div></div><div class="cark">⚙️</div></div>
+        <div class="ay"><div class="gb"><div>Pzt</div><div>Sal</div><div>Çar</div><div>Per</div><div>Cum</div><div>Cmt</div><div>Paz</div></div><div class="gb ayg"></div></div>
+        <div class="bolum">8 ARALIK SALI</div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Ünite çalış</div><div class="alt">🇬🇧 Open English · 20 dk</div></div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Dişçi</div><div class="alt">🔔 hatırlatma var</div></div><div class="saat">15:00</div></div>
+      </div>
+      <div class="alt2"><div class=""><span>🏠</span>Ana sayfa</div><div class="arti">＋</div><div class="secili"><span>📅</span>Takvim</div></div>
+      <div class="etiket" data-n="1" style="top:128px;right:8px">Güne dokun, altta o günün işleri çıkar</div>
+      <div class="etiket" data-n="2" style="top:186px;left:8px">Nokta = o gün iş var</div>
+      <div class="etiket" data-n="3" style="bottom:62px;right:110px">Seçili güne eklemek için ＋</div>
+    </div></div></div>
+
+    <div class="tel-kap"><div class="tel-ad">“Planım”a dokununca</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="form-ust"><span class="geri">←</span><b>Planım</b></div>
+        <div class="plan-kart"><b>🇬🇧 Open English</b><small>Bu hafta 5 / 6 · Canlı ders bu ay 7 / 12</small></div>
+        <div class="bolum">HAFTALIK PROGRAM</div>
+        <div class="hafta-tablo">
+          <div>Pazartesi<span>Canlı ders · 25 dk</span></div>
+          <div>Salı<span>Ünite · 20 dk</span></div>
+          <div>Çarşamba<span>Canlı ders · 25 dk</span></div>
+          <div>Perşembe<span>Okuma · 15 dk</span></div>
+          <div>Cuma<span>Canlı ders · 25 dk</span></div>
+          <div>Cumartesi<span>Ünite · 20 dk</span></div>
+          <div>Pazar<span>Dinlenme 😌</span></div>
+        </div>
+        <div class="duzenle">✏️ Programı değiştir</div>
+      </div>
+      <div class="alt2"><div class=""><span>🏠</span>Ana sayfa</div><div class="arti">＋</div><div class=""><span>📅</span>Takvim</div></div>
+      <div class="etiket" data-n="1" style="top:96px;right:8px">Bu hafta ve bu ay ne kadar yaptığın</div>
+      <div class="etiket" data-n="2" style="top:200px;right:8px">Hangi gün ne var, tek bakışta</div>
+      <div class="etiket" data-n="3" style="bottom:104px;right:8px">Günleri/süreleri değiştirmek için</div>
+    </div></div></div>
+  </div>
+</section>
 <!-- ================= SEÇENEK 1 ================= -->
-<section class="secenek acik" id="s1">
+<section class="secenek" id="s1">
   <h2 class="baslik">1 · Tek Sayfa</h2>
   <p class="ozet"><b>Altta menü yok.</b> Her şey tek sayfada. Üstteki günlere dokunarak başka güne bakarsın. Eklemek için alttaki büyük düğme.</p>
   <div class="telefonlar">
@@ -229,10 +322,10 @@ document.querySelectorAll('.sekmeler button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.sekmeler button').forEach(x=>x.classList.toggle('acik',x===b));
   document.querySelectorAll('.secenek').forEach(s=>s.classList.toggle('acik',s.id==='s'+b.dataset.s));
 });
-const ay=document.getElementById('ayGunleri');let s='';
+let s='';
 for(let i=0;i<35;i++){const g=i-1;const gun=g<1?30+g:g>31?g-31:g;const soluk=g<1||g>31;
  s+=`<div class="gun${soluk?' soluk':''}${g===8?' bu':''}${!soluk&&g%7!==5?' not':''}">${gun}</div>`;}
-ay.innerHTML=s;
+document.querySelectorAll('#ayGunleri,.ayg').forEach(a=>a.innerHTML=s);
 document.querySelectorAll('.tel-kap').forEach(k=>{const e=[...k.querySelectorAll('.etiket')];if(!e.length)return;
  const ol=document.createElement('ol');ol.className='aciklama';
  e.forEach(x=>{const li=document.createElement('li');li.innerHTML='<span>'+x.dataset.n+'</span>';li.append(x.textContent);ol.append(li)});

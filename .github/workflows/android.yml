@@ -1,0 +1,62 @@
+# iPlan Android uygulamasını iki sürüm olarak üretir ve indirme linkine koyar:
+#   iplan.apk     → boş başlar (arkadaşlar için)
+#   iplan-oe.apk  → Open English planı hazır gelir
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'web/**', '!web/surum.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency: { group: android, cancel-in-progress: false }
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Testler
+        run: node --test test/motor.test.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: İmza anahtarı
+        run: echo "${{ secrets.ANDROID_KEYSTORE }}" | base64 -d > "${{ runner.temp }}/imza.p12"
+      - name: İki sürümü üret
+        env:
+          IMZA_SIFRE: ${{ secrets.ANDROID_KEY_PASS }}
+          IMZA_DOSYA: ${{ runner.temp }}/imza.p12
+          SURUM_KODU: ${{ github.run_number }}
+          SURUM_ADI: '1.${{ github.run_number }}'
+        run: |
+          W=android/app/src/main/assets/www
+          for s in genel oe; do
+            rm -rf $W && mkdir -p $W
+            cp -r web/. $W/ && rm -f $W/surum.json
+            if [ $s = oe ]; then echo '{"oe": true}' > $W/yapi.json; else echo '{"oe": false}' > $W/yapi.json; fi
+            gradle -p android assembleRelease --no-daemon -q
+            if [ $s = oe ]; then cp android/app/build/outputs/apk/release/app-release.apk iplan-oe.apk; else cp android/app/build/outputs/apk/release/app-release.apk iplan.apk; fi
+          done
+          ls -la *.apk
+      - name: İndirme linkine koy
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --title "iPlan Android" --notes "iPlan: takvim, planlar ve hatırlatmalar." --latest
+          gh release upload android iplan.apk iplan-oe.apk --clobber
+      - name: Sürüm bilgisini yayınla (uygulamadaki Güncelle düğmesi için)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          echo '{"kod": ${{ github.run_number }}}' > web/surum.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/surum.json
+          git diff --cached --quiet || { git commit -m "Android sürüm ${{ github.run_number }}"; git pull --rebase -q; git push; }
+          gh workflow run site.yml -R ${{ github.repository }}

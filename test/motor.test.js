@@ -1,0 +1,123 @@
+// node --test test/
+const test = require('node:test');
+const assert = require('node:assert');
+const M = require('../web/motor.js');
+
+const PZT = '2026-12-07'; // Pazartesi
+const kur = (bugun = PZT) => { const v = M.yeniVeri(bugun); v.olusturma = '2026-11-01'; v.planlar.push(M.oePlani('2026-11-30')); return v; };
+
+test('tarih yardımcıları', () => {
+  assert.equal(M.haftaGunu(PZT), 0);
+  assert.equal(M.haftaGunu('2026-12-13'), 6);
+  assert.equal(M.haftaBasi('2026-12-10'), PZT);
+  assert.equal(M.gunEkle('2026-12-31', 1), '2027-01-01');
+  assert.equal(M.yarin('2026-12-12'), '2026-12-14'); // Cumartesi → Pazartesi
+});
+
+test('Open English haftası doğru dağılıyor', () => {
+  const v = kur();
+  const adlar = [0, 1, 2, 3, 4, 5, 6].map((i) => M.gunIsleri(v, M.gunEkle(PZT, i)).map((o) => o.gorevId).join());
+  assert.deepEqual(adlar, ['canli', 'unite', 'canli', 'okuma', 'canli', 'unite', '']);
+});
+
+test('işaretleme, kota ve aylık sayaç', () => {
+  const v = kur();
+  M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
+  M.isaretle(v, 'oe|unite|2026-12-08', 'kisa', '2026-12-08');
+  const k = M.haftaKota(v, v.planlar[0], '2026-12-08');
+  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 2, 0.5], ['okuma', 1, 0]]);
+  assert.equal(M.aylikSayac(v, v.planlar[0], v.planlar[0].gorevler[0], PZT).kullanilan, 1);
+  // canlı ders kısa yapılamaz → yapıldı sayılır
+  M.isaretle(v, 'oe|canli|2026-12-09', 'kisa', '2026-12-09');
+  assert.equal(M.ornek(v, 'oe|canli|2026-12-09').durum, 'yapildi');
+});
+
+test('gün dönümü: yapılmayan iş kalanlara düşer, taşınabilir', () => {
+  const v = kur();
+  v.sonKontrol = '2026-12-06';
+  M.gunDonumu(v, '2026-12-09'); // Pzt ve Salı geçti
+  const kal = M.kalanlar(v).map((o) => o.id);
+  assert.deepEqual(kal, [`oe|canli|${PZT}`, 'oe|unite|2026-12-08']);
+  M.tasi(v, kal[0], '2026-12-12');
+  assert.ok(M.gunIsleri(v, '2026-12-12').some((o) => o.id === kal[0]));
+  assert.equal(M.kalanlar(v).length, 1);
+});
+
+test('günlük sınır: dolu güne taşırken uyarı ve boş gün önerisi', () => {
+  const v = kur();
+  M.tasi(v, 'oe|okuma|2026-12-10', PZT); // Pazartesi artık 2 iş
+  const k = M.tasimaKontrol(v, PZT, 'oe|unite|2026-12-08');
+  assert.equal(k.dolu, true);
+  assert.equal(k.oneri, '2026-12-08'); // Salı: taşınan iş kendisi olduğu için yer var
+});
+
+test('seri: Pazar ve dinlenme günü bozmaz, boş geçen iş günü bozar', () => {
+  const v = kur('2026-12-15');
+  for (const [g, d] of [['canli', PZT], ['unite', '2026-12-08'], ['canli', '2026-12-09'], ['okuma', '2026-12-10'], ['canli', '2026-12-11'], ['unite', '2026-12-12']]) M.isaretle(v, `oe|${g}|${d}`, 'yapildi', d);
+  M.isaretle(v, 'oe|canli|2026-12-14', 'yapildi', '2026-12-14');
+  assert.equal(M.seri(v, '2026-12-15'), 7); // Pazar nötr, bugün henüz yapılmadı
+  const v2 = kur('2026-12-10');
+  M.isaretle(v2, `oe|canli|${PZT}`, 'yapildi', PZT);
+  assert.equal(M.seri(v2, '2026-12-10'), 0); // Salı ve Çarşamba boş geçti
+});
+
+test('ara ver: hatırlatma yok, seri bozulmaz, canlı ders kalanlarda kalır', () => {
+  const v = kur();
+  M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
+  v.ara = { neden: 'hasta', bas: '2026-12-08', bit: '2026-12-09', notSus: false };
+  v.sonKontrol = PZT;
+  M.gunDonumu(v, '2026-12-10');
+  assert.equal(v.ara, null);
+  assert.ok(v.aradanDondu);
+  assert.equal(M.ornek(v, 'oe|unite|2026-12-08').durum, 'ara');
+  assert.deepEqual(M.kalanlar(v).map((o) => o.gorevId), ['canli']);
+  M.isaretle(v, 'oe|okuma|2026-12-10', 'yapildi', '2026-12-10');
+  v.ara = { neden: 'hasta', bas: '2026-12-08', bit: '2026-12-09' };
+  assert.equal(M.seri(v, '2026-12-10'), 2);
+});
+
+test('hatırlatmalar: 12:30 ve 21:00, yapılınca akşam düşer, eve geldim öne çeker', () => {
+  const v = kur();
+  const simdi = new Date(2026, 11, 7, 9, 0).getTime();
+  let a = M.alarmlar(v, simdi).filter((x) => x.zaman < new Date(2026, 11, 8).getTime());
+  assert.deepEqual(a.map((x) => [x.tur, M.saatStr(x.zaman)]), [['ogle', '12:30'], ['aksam', '21:00']]);
+  M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
+  a = M.alarmlar(v, simdi).filter((x) => x.zaman < new Date(2026, 11, 8).getTime());
+  assert.equal(a.length, 0);
+  const v2 = kur();
+  v2.eve = { tarih: PZT, zaman: new Date(2026, 11, 7, 18, 10).getTime() };
+  a = M.alarmlar(v2, new Date(2026, 11, 7, 18, 10).getTime()).filter((x) => x.tur === 'aksam');
+  assert.equal(M.saatStr(a[0].zaman), '18:40');
+  assert.ok(a.some((x) => x.tur === 'aksam' && x.baslik.includes('Hoş geldin')));
+});
+
+test('notlar: tekrar kuralları ve saatli hatırlatma', () => {
+  const v = kur();
+  v.notlar.push({ id: 'n1', baslik: 'Dişçi', tarih: '2026-12-10', saat: '15:00', tekrar: 'yok' });
+  v.notlar.push({ id: 'n2', baslik: 'Su iç', tarih: PZT, saat: null, tekrar: 'gun', istisna: ['2026-12-08'] });
+  v.notlar.push({ id: 'n3', baslik: 'Kira', tarih: '2026-11-07', saat: '10:00', tekrar: 'ay' });
+  assert.deepEqual(M.gunNotlari(v, '2026-12-08').map((n) => n.id), []);
+  assert.deepEqual(M.gunNotlari(v, PZT).map((n) => n.id), ['n3', 'n2']);
+  const a = M.alarmlar(v, new Date(2026, 11, 7, 9, 0).getTime());
+  assert.ok(a.some((x) => x.tur === 'not' && x.baslik === 'Dişçi' && M.saatStr(x.zaman) === '15:00'));
+});
+
+test('bildirimden basılan Yaptım ve Yarına aktar uygulanır', () => {
+  const v = kur();
+  M.olaylariUygula(v, [
+    { tur: 'yapildi', ids: [`oe|canli|${PZT}`, 'not|n1|2026-12-07'], zaman: new Date(2026, 11, 7, 21, 1).getTime() },
+    { tur: 'yarina', ids: ['oe|unite|2026-12-12'], zaman: new Date(2026, 11, 12, 21, 1).getTime() },
+  ]);
+  assert.equal(M.ornek(v, `oe|canli|${PZT}`).durum, 'yapildi');
+  assert.ok(v.notBitti['n1|2026-12-07']);
+  assert.equal(M.ornek(v, 'oe|unite|2026-12-12').tarih, '2026-12-14');
+});
+
+test('plan güncellemesi geçmişi bozmaz', () => {
+  const v = kur('2026-12-09');
+  M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
+  const p = v.planlar[0];
+  M.planGuncelle(v, 'oe', { ...p, gorevler: p.gorevler.map((g) => g.id === 'unite' ? { ...g, gunler: [3] } : g) }, '2026-12-09');
+  assert.ok(M.gunIsleri(v, '2026-12-08').some((o) => o.gorevId === 'unite')); // geçmiş Salı korunur
+  assert.ok(M.gunIsleri(v, '2026-12-10').some((o) => o.gorevId === 'unite')); // yeni gün Perşembe
+});

@@ -1,0 +1,43 @@
+/* Telefonla konuşan köprü. Telefonda Android'in kendi parçalarını, tarayıcıda (önizleme) basit yedeklerini kullanır. */
+window.Kopru = (() => {
+  const A = window.Android;
+  const json = (s, yedek) => { try { return s ? JSON.parse(s) : yedek; } catch (e) { return yedek; } };
+  if (A) {
+    return {
+      telefon: true,
+      veriOku: () => json(A.veriOku(), null),
+      veriYaz: (s) => A.veriYaz(s),
+      olaylariAl: () => json(A.olaylariAl(), []),
+      alarmlariKur: (s) => A.alarmlariKur(s),
+      durum: () => json(A.bildirimDurum(), {}),
+      bildirimIste: () => A.bildirimIste(),
+      bildirimAyarAc: () => A.bildirimAyarAc(),
+      tamAlarmAc: () => A.tamAlarmAc(),
+      pilAc: () => A.pilAc(),
+      otoBaslatAc: () => A.otoBaslatAc(),
+      uygulamaAyarAc: () => A.uygulamaAyarAc(),
+      deneme: () => A.denemeBildirim(),
+      paylas: (ad, metin) => A.paylas(ad, metin),
+      surumKodu: () => Number(A.surumKodu()) || 0,
+      disAc: (u) => A.disAc(u),
+    };
+  }
+  const ANAHTAR = 'iplan-veri';
+  return {
+    telefon: false,
+    veriOku: () => { try { return json(localStorage.getItem(ANAHTAR), null); } catch (e) { return null; } },
+    veriYaz: (s) => { try { localStorage.setItem(ANAHTAR, s); } catch (e) { /* gizli pencere */ } },
+    olaylariAl: () => [],
+    alarmlariKur: (s) => { window.sonAlarmlar = json(s, []); },
+    durum: () => ({ web: true, izin: true, tamAlarm: true, pil: true, marka: 'tarayıcı' }),
+    bildirimIste: () => {}, bildirimAyarAc: () => {}, tamAlarmAc: () => {}, pilAc: () => {}, otoBaslatAc: () => false, uygulamaAyarAc: () => {},
+    deneme: () => {},
+    paylas: (ad, metin) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([metin], { type: 'application/json' }));
+      a.download = ad; document.body.appendChild(a); a.click(); a.remove();
+    },
+    surumKodu: () => 0,
+    disAc: (u) => window.open(u, '_blank'),
+  };
+})();

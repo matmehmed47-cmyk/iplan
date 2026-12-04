@@ -1,0 +1,326 @@
+/* iPlan — uygulamanın beyni. Ekranla ilgisi yok: planlar, kalanlar, seri, hatırlatma hesapları.
+   Hem telefonda (WebView) hem testte (node) çalışır. */
+(function (kok) {
+  'use strict';
+  const M = {};
+
+  // ---------- tarih yardımcıları (her şey yerel saat, 'YYYY-MM-DD') ----------
+  const iki = (n) => String(n).padStart(2, '0');
+  M.tarihStr = (d) => `${d.getFullYear()}-${iki(d.getMonth() + 1)}-${iki(d.getDate())}`;
+  M.tarihOku = (s) => { const [y, m, g] = s.split('-').map(Number); return new Date(y, m - 1, g); };
+  M.gunEkle = (s, n) => { const d = M.tarihOku(s); d.setDate(d.getDate() + n); return M.tarihStr(d); };
+  M.haftaGunu = (s) => (M.tarihOku(s).getDay() + 6) % 7; // 0 = Pazartesi … 6 = Pazar
+  M.haftaBasi = (s) => M.gunEkle(s, -M.haftaGunu(s));
+  M.gunFarki = (a, b) => Math.round((M.tarihOku(b) - M.tarihOku(a)) / 86400000);
+  M.saatMs = (tarih, saat) => { const d = M.tarihOku(tarih); const [h, m] = saat.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime(); };
+  M.saatStr = (ms) => { const d = new Date(ms); return `${iki(d.getHours())}:${iki(d.getMinutes())}`; };
+  M.GUNLER = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+  M.KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  M.AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  M.guzelTarih = (s) => { const d = M.tarihOku(s); return `${d.getDate()} ${M.AYLAR[d.getMonth()]} ${M.GUNLER[M.haftaGunu(s)]}`; };
+  M.kimlik = (on) => on + Math.random().toString(36).slice(2, 9);
+
+  // ---------- veri ----------
+  M.yeniVeri = (bugun) => ({
+    surum: 1,
+    ad: '',
+    kurulum: false,
+    ayar: { ogle: '12:30', aksam: '21:00', eveDk: 30, gunlukSinir: 2, ozet: true },
+    planlar: [],
+    ornekler: {},   // sadece değişen işler saklanır; değişmeyenler plan şablonundan hesaplanır
+    notlar: [],
+    notBitti: {},
+    ara: null,
+    eve: null,
+    sonKontrol: M.gunEkle(bugun, -1),
+    olusturma: bugun,
+  });
+
+  M.oePlani = (bugun) => ({
+    id: 'oe', ad: 'Open English', simge: '🇬🇧', renk: '#3b6cf6', baslangic: bugun, aktif: true,
+    gorevler: [
+      { id: 'canli', ad: 'Canlı ders', dk: 25, gunler: [0, 2, 4], kisalmaz: true, aylikSinir: 12,
+        aciklama: '25 dakikalık canlı derse katıl. Akşam kalabalık olabiliyor, bir gün önceden yer ayırtmak işini kolaylaştırır.' },
+      { id: 'unite', ad: 'Ünite dersi + sesli tekrar', dk: 20, gunler: [1, 5],
+        aciklama: 'Sıradaki dersi bitir. Sonra 3 dakika, dersteki cümleleri sesli söyle.' },
+      { id: 'okuma', ad: 'Haber metni + Jenny', dk: 15, gunler: [3],
+        aciklama: 'Seviyene uygun bir haber metni oku, soruları çöz. Sonra 2-3 dakika Jenny ile o kelimelerle sohbet et.' },
+    ],
+  });
+
+  // ---------- ara verme ----------
+  M.araMi = (v, d) => !!(v.ara && d >= v.ara.bas && (v.ara.bit == null || d <= v.ara.bit));
+
+  // ---------- işler (plan örnekleri) ----------
+  const ornekId = (pId, gId, asil) => `${pId}|${gId}|${asil}`;
+  M.ornekParca = (id) => { const [planId, gorevId, asil] = id.split('|'); return { planId, gorevId, asil }; };
+  M.plan = (v, id) => v.planlar.find((p) => p.id === id);
+  M.gorev = (v, pId, gId) => { const p = M.plan(v, pId); return p && p.gorevler.find((g) => g.id === gId); };
+
+  /** Şablondan doğan (değişmemiş) işi ya da saklanan hâlini verir. */
+  M.ornek = (v, id) => {
+    if (v.ornekler[id]) return v.ornekler[id];
+    const { planId, gorevId, asil } = M.ornekParca(id);
+    return { id, planId, gorevId, asil, tarih: asil, durum: 'bekliyor', bitis: null };
+  };
+  const sakla = (v, o) => { v.ornekler[o.id] = { ...o }; return v.ornekler[o.id]; };
+
+  /** Bir günün işleri: şablondan gelenler + o güne taşınanlar. */
+  M.gunIsleri = (v, d) => {
+    const liste = [];
+    const gun = M.haftaGunu(d);
+    for (const p of v.planlar) {
+      if (!p.aktif || d < p.baslangic) continue;
+      for (const g of p.gorevler) {
+        if (!g.gunler.includes(gun)) continue;
+        const o = M.ornek(v, ornekId(p.id, g.id, d));
+        if (o.tarih === d) liste.push(o);
+      }
+    }
+    for (const o of Object.values(v.ornekler)) {
+      if (o.tarih === d && !liste.some((x) => x.id === o.id)) liste.push(o);
+    }
+    return liste.filter((o) => M.gorev(v, o.planId, o.gorevId) || o.ad);
+  };
+
+  M.kalanlar = (v) => Object.values(v.ornekler).filter((o) => o.tarih == null && o.durum === 'bekliyor')
+    .sort((a, b) => (a.asil < b.asil ? -1 : 1));
+
+  M.isAdi = (v, o) => { const g = M.gorev(v, o.planId, o.gorevId); return g ? g.ad : (o.ad || 'İş'); };
+  M.bittiMi = (o) => o.durum === 'yapildi' || o.durum === 'kisa';
+
+  M.isaretle = (v, id, durum, bugun) => {
+    const o = sakla(v, M.ornek(v, id));
+    const g = M.gorev(v, o.planId, o.gorevId);
+    if (g) o.ad = g.ad;
+    if (durum === 'kisa' && g && g.kisalmaz) durum = 'yapildi';
+    o.durum = durum;
+    if (durum === 'bekliyor') o.bitis = null;
+    else { o.bitis = bugun; if (o.tarih == null || o.tarih > bugun) o.tarih = bugun; }
+    return o;
+  };
+
+  M.gunYuku = (v, d) => M.gunIsleri(v, d).length;
+
+  /** Yarın Pazar ise Pazartesi'ye atar (Pazar dinlenme günü). */
+  M.yarin = (bugun) => { const y = M.gunEkle(bugun, 1); return M.haftaGunu(y) === 6 ? M.gunEkle(y, 1) : y; };
+
+  /** Taşımadan önce kontrol: gün doluysa uyarı ve boş bir gün önerisi. */
+  M.tasimaKontrol = (v, hedef, haricId) => {
+    const yuk = M.gunIsleri(v, hedef).filter((o) => o.id !== haricId).length;
+    if (yuk < v.ayar.gunlukSinir) return { dolu: false };
+    let oneri = null;
+    for (let i = 1; i <= 14 && !oneri; i++) {
+      const d = M.gunEkle(hedef, i);
+      if (M.haftaGunu(d) === 6 || M.araMi(v, d)) continue;
+      if (M.gunIsleri(v, d).filter((o) => o.id !== haricId).length < v.ayar.gunlukSinir) oneri = d;
+    }
+    return { dolu: true, yuk, oneri };
+  };
+
+  M.tasi = (v, id, hedef) => {
+    const o = sakla(v, M.ornek(v, id));
+    const g = M.gorev(v, o.planId, o.gorevId);
+    if (g) o.ad = g.ad;
+    o.tarih = hedef; o.durum = 'bekliyor'; o.bitis = null;
+    return o;
+  };
+
+  M.birak = (v, id) => { const o = sakla(v, M.ornek(v, id)); o.durum = 'birakildi'; return o; };
+
+  // ---------- gün dönümü: geçmiş günlerde yapılmayan işler "kalanlar"a düşer ----------
+  M.gunDonumu = (v, bugun) => {
+    const degisti = [];
+    let bas = v.sonKontrol ? M.gunEkle(v.sonKontrol, 1) : M.gunEkle(bugun, -1);
+    const enEski = M.gunEkle(bugun, -14);
+    if (bas < enEski) bas = enEski;
+    for (let d = bas; d < bugun; d = M.gunEkle(d, 1)) {
+      const durdu = M.araMi(v, d);
+      for (const o of M.gunIsleri(v, d)) {
+        if (o.durum !== 'bekliyor') continue;
+        const k = sakla(v, o);
+        const g = M.gorev(v, k.planId, k.gorevId);
+        if (g) k.ad = g.ad;
+        if (durdu && !(g && g.aylikSinir)) k.durum = 'ara';
+        else k.tarih = null; // kalanlara
+        degisti.push(k.id);
+      }
+    }
+    // Çok eski kalanlar ve ayı geçen canlı dersler sessizce bırakılır
+    for (const o of M.kalanlar(v)) {
+      const g = M.gorev(v, o.planId, o.gorevId);
+      if (M.gunFarki(o.asil, bugun) > 14 || (g && g.aylikSinir && o.asil.slice(0, 7) < bugun.slice(0, 7))) { o.durum = 'birakildi'; degisti.push(o.id); }
+    }
+    // Ara bitti mi? (geçmiş günler işlendikten sonra kapatılır)
+    if (v.ara && v.ara.bit != null && v.ara.bit < bugun) { v.aradanDondu = { neden: v.ara.neden, tarih: bugun }; v.ara = null; degisti.push('ara'); }
+    v.sonKontrol = M.gunEkle(bugun, -1);
+    if (v.eve && v.eve.tarih !== bugun) v.eve = null;
+    return degisti;
+  };
+
+  // ---------- sayaçlar ----------
+  /** Bir günde "girdin" mi: en az bir iş yapıldı ya da kısa yapıldı. */
+  M.girdiMi = (v, d) => M.gunIsleri(v, d).some(M.bittiMi) ||
+    Object.values(v.ornekler).some((o) => M.bittiMi(o) && o.tarih === d);
+
+  /** Seri: art arda "girdiğin" günler. Pazar, iş olmayan günler ve ara günleri bozmaz. */
+  M.seri = (v, bugun) => {
+    let seri = 0;
+    for (let i = 0; i < 400; i++) {
+      const d = M.gunEkle(bugun, -i);
+      if (d < v.olusturma) break;
+      if (M.girdiMi(v, d)) { seri++; continue; }
+      if (i === 0) continue;                              // bugün henüz bitmedi
+      if (M.araMi(v, d) || M.haftaGunu(d) === 6) continue; // nötr gün
+      const planli = M.gunIsleri(v, d).some((o) => o.durum !== 'birakildi' && o.durum !== 'ara') ||
+        Object.values(v.ornekler).some((o) => o.asil === d && o.durum !== 'ara');
+      if (!planli) continue;                              // dinlenme günü
+      break;
+    }
+    return seri;
+  };
+
+  /** Haftalık puan: işi olan günlerden kaçında girdin (bugüne kadar). */
+  M.haftaPuani = (v, bugun) => {
+    const bas = M.haftaBasi(bugun);
+    let gun = 0, girdi = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = M.gunEkle(bas, i);
+      if (d > bugun) break;
+      if (M.araMi(v, d)) continue;
+      const g = M.girdiMi(v, d);
+      const planli = g || Object.values(v.ornekler).some((o) => o.asil === d && o.durum !== 'ara') ||
+        v.planlar.some((p) => p.aktif && d >= p.baslangic && p.gorevler.some((x) => x.gunler.includes(M.haftaGunu(d))));
+      if (planli) gun++;
+      if (g) girdi++;
+    }
+    return { gun, girdi };
+  };
+
+  /** Haftalık hedef: her görev için kaç kere planlandı, kaçı yapıldı (kısa = yarım). */
+  M.haftaKota = (v, p, bugun) => {
+    const bas = M.haftaBasi(bugun), son = M.gunEkle(bas, 6);
+    return p.gorevler.map((g) => {
+      let yapilan = 0;
+      for (const o of Object.values(v.ornekler)) {
+        if (o.planId !== p.id || o.gorevId !== g.id || !M.bittiMi(o) || !o.tarih) continue;
+        if (o.tarih >= bas && o.tarih <= son) yapilan += o.durum === 'kisa' ? 0.5 : 1;
+      }
+      return { gorev: g, hedef: g.gunler.length, yapilan };
+    });
+  };
+
+  /** Aylık sınırlı görevler (canlı ders): bu ay kaç tane yapıldı. */
+  M.aylikSayac = (v, p, g, bugun) => {
+    const ay = bugun.slice(0, 7);
+    let n = 0;
+    for (const o of Object.values(v.ornekler)) if (o.planId === p.id && o.gorevId === g.id && o.durum === 'yapildi' && o.tarih && o.tarih.slice(0, 7) === ay) n++;
+    const ayinSonu = (() => { const d = M.tarihOku(bugun); d.setMonth(d.getMonth() + 1, 0); return M.tarihStr(d); })();
+    return { kullanilan: n, sinir: g.aylikSinir, kalanGun: M.gunFarki(bugun, ayinSonu) };
+  };
+
+  // ---------- notlar ----------
+  M.notGunuMu = (n, d) => {
+    if (d < n.tarih || (n.bitis && d > n.bitis) || (n.istisna || []).includes(d)) return false;
+    switch (n.tekrar) {
+      case 'gun': return true;
+      case 'hafta': return M.haftaGunu(d) === M.haftaGunu(n.tarih);
+      case 'ay': return M.tarihOku(d).getDate() === M.tarihOku(n.tarih).getDate();
+      default: return d === n.tarih;
+    }
+  };
+  M.gunNotlari = (v, d) => v.notlar.filter((n) => M.notGunuMu(n, d))
+    .sort((a, b) => (a.saat || '99') < (b.saat || '99') ? -1 : 1);
+  M.notBittiMi = (v, n, d) => !!v.notBitti[`${n.id}|${d}`];
+
+  // ---------- hatırlatmalar ----------
+  const ozet = (adlar) => adlar.length <= 2 ? adlar.join(' ve ') : `${adlar.slice(0, 2).join(', ')} ve ${adlar.length - 2} iş daha`;
+  const sayiId = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2000000000 + 1; };
+
+  /** Önümüzdeki günlerin bütün bildirimleri. Telefon bunları kendi alarmıyla kurar. */
+  M.alarmlar = (v, simdi, gunSayisi = 14) => {
+    const out = [];
+    const bugun = M.tarihStr(new Date(simdi));
+    for (let i = 0; i < gunSayisi; i++) {
+      const d = M.gunEkle(bugun, i);
+      const durdu = M.araMi(v, d);
+      const isler = durdu ? [] : M.gunIsleri(v, d).filter((o) => o.durum === 'bekliyor');
+      const notlar = (durdu && v.ara.notSus) ? [] : M.gunNotlari(v, d).filter((n) => n.hatirlat !== false && !M.notBittiMi(v, n, d));
+      const saatsiz = notlar.filter((n) => !n.saat);
+      const adlar = isler.map((o) => M.isAdi(v, o));
+      if (isler.length || saatsiz.length) {
+        const hepsi = [...adlar, ...saatsiz.map((n) => n.baslik)];
+        out.push({ id: sayiId('ogle' + d), tur: 'ogle', zaman: M.saatMs(d, v.ayar.ogle),
+          baslik: 'Bugünün planı 📋', metin: ozet(hepsi) + (isler.length ? '. Akşama kadar bir yerine sığdır 💪' : ''),
+          ids: [...isler.map((o) => o.id), ...saatsiz.map((n) => `not|${n.id}|${d}`)], eylemler: isler.length ? ['yapildi'] : [] });
+      }
+      if (isler.length) {
+        let zaman = M.saatMs(d, v.ayar.aksam);
+        let baslik = 'Bugünkü işlerini yaptın mı? ✅';
+        if (i === 0 && v.eve && v.eve.tarih === d && v.eve.zaman + v.ayar.eveDk * 60000 < zaman) {
+          zaman = v.eve.zaman + v.ayar.eveDk * 60000; baslik = 'Hoş geldin 🏠 Sıra bugünkü işinde';
+        }
+        out.push({ id: sayiId('aksam' + d), tur: 'aksam', zaman, baslik, metin: ozet(adlar) + ' seni bekliyor.',
+          ids: isler.map((o) => o.id), eylemler: ['yapildi', 'yarina'], kosullu: true });
+      }
+      for (const n of notlar.filter((x) => x.saat)) {
+        out.push({ id: sayiId(`not${n.id}${d}`), tur: 'not', zaman: M.saatMs(d, n.saat), baslik: n.baslik,
+          metin: `⏰ ${n.saat}${n.aciklama ? ' · ' + n.aciklama : ''}`, ids: [`not|${n.id}|${d}`], eylemler: ['yapildi'] });
+      }
+      if (v.ayar.ozet && M.haftaGunu(d) === 6 && !durdu && v.planlar.some((p) => p.aktif)) {
+        out.push({ id: sayiId('ozet' + d), tur: 'ozet', zaman: M.saatMs(d, '20:00'), baslik: 'Haftanın özeti hazır 📊',
+          metin: 'Bu hafta neler yaptığına bir bak. Kalan işler varsa gelecek haftaya taşıyabilirsin.', ids: [], eylemler: [] });
+      }
+    }
+    // Uygulama uzun süre açılmazsa hatırlatmalar biter; son gün bir uyarı kalsın.
+    const son = M.gunEkle(bugun, gunSayisi - 1);
+    out.push({ id: sayiId('yenile' + son), tur: 'yenile', zaman: M.saatMs(son, '11:00'), baslik: 'iPlan seni özledi 🌱',
+      metin: 'Hatırlatmaların devam etmesi için uygulamayı bir kez aç.', ids: [], eylemler: [] });
+    return out.filter((a) => a.zaman > simdi).sort((a, b) => a.zaman - b.zaman);
+  };
+
+  // ---------- bildirimden gelen işlemler (uygulama kapalıyken basılanlar) ----------
+  M.olaylariUygula = (v, olaylar) => {
+    for (const ol of olaylar || []) {
+      const gun = M.tarihStr(new Date(ol.zaman));
+      for (const id of ol.ids || []) {
+        if (id.startsWith('not|')) {
+          if (ol.tur === 'yapildi') { const [, nId, d] = id.split('|'); v.notBitti[`${nId}|${d}`] = true; }
+          continue;
+        }
+        const o = M.ornek(v, id);
+        if (o.durum !== 'bekliyor') continue;
+        if (ol.tur === 'yapildi') M.isaretle(v, id, 'yapildi', gun);
+        else if (ol.tur === 'yarina') M.tasi(v, id, M.yarin(gun));
+      }
+    }
+    return v;
+  };
+
+  // ---------- plan oluşturma yardımcıları ----------
+  M.planEkle = (v, p, bugun) => {
+    const yeni = { id: p.id || M.kimlik('p'), ad: p.ad, simge: p.simge || '⭐', renk: p.renk || '#7c5cff',
+      baslangic: p.baslangic || bugun, aktif: true,
+      gorevler: (p.gorevler || []).map((g) => ({ id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(),
+        aciklama: g.aciklama || '', kisalmaz: !!g.kisalmaz, aylikSinir: g.aylikSinir ? +g.aylikSinir : undefined })) };
+    v.planlar.push(yeni);
+    return yeni;
+  };
+
+  /** Plan değişince geçmişi bozmamak için: bugünden önceki şablon işleri saklanır, sonra yeni şablon geçerli olur. */
+  M.planGuncelle = (v, id, yeni, bugun) => {
+    const p = M.plan(v, id);
+    if (!p) return null;
+    for (let d = M.gunEkle(bugun, -14); d < bugun; d = M.gunEkle(d, 1)) {
+      if (d < p.baslangic) continue;
+      for (const o of M.gunIsleri(v, d)) if (!v.ornekler[o.id]) { const k = sakla(v, o); k.ad = M.isAdi(v, o); }
+    }
+    Object.assign(p, { ad: yeni.ad, simge: yeni.simge, renk: yeni.renk,
+      gorevler: yeni.gorevler.map((g) => ({ id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(),
+        aciklama: g.aciklama || '', kisalmaz: !!g.kisalmaz, aylikSinir: g.aylikSinir ? +g.aylikSinir : undefined })) });
+    return p;
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = M;
+  else kok.M = M;
+})(typeof window !== 'undefined' ? window : globalThis);

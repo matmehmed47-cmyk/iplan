@@ -6,7 +6,8 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'web/**', '!web/surum.json', '!web/tasarim/**', '.github/workflows/android.yml']
+    # Ekran (web) değişikliği telefona kendiliğinden gider; APK sadece telefon kodu değişince derlenir.
+    paths: ['android/**', 'web/kopru.txt', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:

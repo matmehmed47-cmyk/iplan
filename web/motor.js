@@ -25,7 +25,7 @@
     surum: 1,
     ad: '',
     kurulum: false,
-    ayar: { ogle: '12:30', aksam: '21:00', eveDk: 30, gunlukSinir: 2, ozet: true },
+    ayar: { ogle: '12:30', aksam: '21:00', eveDk: 30, gunlukSinir: 3, ozet: true },
     planlar: [],
     ornekler: {},   // sadece değişen işler saklanır; değişmeyenler plan şablonundan hesaplanır
     notlar: [],
@@ -41,12 +41,32 @@
     gorevler: [
       { id: 'canli', ad: 'Canlı ders', dk: 25, gunler: [0, 2, 4], kisalmaz: true, aylikSinir: 12,
         aciklama: '25 dakikalık canlı derse katıl. Akşam kalabalık olabiliyor, bir gün önceden yer ayırtmak işini kolaylaştırır.' },
-      { id: 'unite', ad: 'Ünite dersi + sesli tekrar', dk: 20, gunler: [1, 5],
-        aciklama: 'Sıradaki dersi bitir. Sonra 3 dakika, dersteki cümleleri sesli söyle.' },
-      { id: 'okuma', ad: 'Haber metni + Jenny', dk: 15, gunler: [3],
-        aciklama: 'Seviyene uygun bir haber metni oku, soruları çöz. Sonra 2-3 dakika Jenny ile o kelimelerle sohbet et.' },
+      ...M.OE_BOLUNMUS,
     ],
   });
+  /** İki parçalı işler ayrı ayrı: birini yapıp diğerini aktarabilesin. */
+  M.OE_BOLUNMUS = [
+    { id: 'unite', ad: 'Ünite dersi', dk: 15, gunler: [1, 5], aciklama: 'Sıradaki dersi bitir.' },
+    { id: 'tekrar', ad: 'Sesli tekrar', dk: 5, gunler: [1, 5], aciklama: 'Ünite dersindeki cümleleri 3-5 dakika sesli söyle.' },
+    { id: 'okuma', ad: 'Haber metni', dk: 10, gunler: [3], aciklama: 'Seviyene uygun bir haber metni oku, soruları çöz.' },
+    { id: 'jenny', ad: 'Jenny ile sohbet', dk: 5, gunler: [3], aciklama: '2-3 dakika Jenny ile haber metnindeki kelimelerle sohbet et.' },
+  ];
+  /** Eski Open English planını (birleşik işler) yeni bölünmüş hâline çevirir. Geçmiş korunur. Değiştiyse true. */
+  M.oeBol = (v, bugun) => {
+    const p = M.plan(v, 'oe');
+    if (!p || p.gorevler.some((g) => g.id === 'tekrar' || g.id === 'jenny')) return false;
+    const unite = p.gorevler.find((g) => g.id === 'unite'), okuma = p.gorevler.find((g) => g.id === 'okuma');
+    if (!(unite && unite.ad.includes('+')) && !(okuma && okuma.ad.includes('+'))) return false;
+    const yeni = [];
+    for (const g of p.gorevler) {
+      if (g.id === 'unite' && g.ad.includes('+')) { const [a, b] = M.OE_BOLUNMUS; yeni.push({ ...a, gunler: g.gunler }, { ...b, gunler: g.gunler }); }
+      else if (g.id === 'okuma' && g.ad.includes('+')) { const [, , a, b] = M.OE_BOLUNMUS; yeni.push({ ...a, gunler: g.gunler }, { ...b, gunler: g.gunler }); }
+      else yeni.push(g);
+    }
+    M.planGuncelle(v, 'oe', { ...p, gorevler: yeni }, bugun);
+    if (v.ayar && v.ayar.gunlukSinir === 2) v.ayar.gunlukSinir = 3; // işler bölündü, gün daha çabuk dolmasın
+    return true;
+  };
 
   // ---------- ara verme ----------
   M.araMi = (v, d) => !!(v.ara && d >= v.ara.bas && (v.ara.bit == null || d <= v.ara.bit));
@@ -231,7 +251,9 @@
   };
   M.gunNotlari = (v, d) => v.notlar.filter((n) => M.notGunuMu(n, d))
     .sort((a, b) => (a.saat || '99') < (b.saat || '99') ? -1 : 1);
-  M.notBittiMi = (v, n, d) => !!v.notBitti[`${n.id}|${d}`];
+  /** Kendi eklediğin işin o günkü durumu: 'yapildi', 'yapilmadi' ya da 'bekliyor'. */
+  M.notDurum = (v, n, d) => { const x = v.notBitti[`${n.id}|${d}`]; return x === 'atla' ? 'yapilmadi' : x ? 'yapildi' : 'bekliyor'; };
+  M.notBittiMi = (v, n, d) => M.notDurum(v, n, d) === 'yapildi';
 
   // ---------- hatırlatmalar ----------
   const ozet = (adlar) => adlar.length <= 2 ? adlar.join(' ve ') : `${adlar.slice(0, 2).join(', ')} ve ${adlar.length - 2} iş daha`;
@@ -245,7 +267,7 @@
       const d = M.gunEkle(bugun, i);
       const durdu = M.araMi(v, d);
       const isler = durdu ? [] : M.gunIsleri(v, d).filter((o) => o.durum === 'bekliyor');
-      const notlar = (durdu && v.ara.notSus) ? [] : M.gunNotlari(v, d).filter((n) => n.hatirlat !== false && !M.notBittiMi(v, n, d));
+      const notlar = (durdu && v.ara.notSus) ? [] : M.gunNotlari(v, d).filter((n) => n.hatirlat !== false && M.notDurum(v, n, d) === 'bekliyor');
       const saatsiz = notlar.filter((n) => !n.saat);
       const adlar = isler.map((o) => M.isAdi(v, o));
       if (isler.length || saatsiz.length) {

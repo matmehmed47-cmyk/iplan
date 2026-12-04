@@ -287,6 +287,30 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 .saat-sag { flex: none; font-weight: 800; color: var(--marka); font-variant-numeric: tabular-nums; font-size: 15px; }
 .ipucu { color: var(--soluk); font-size: 13.5px; margin: 14px 6px 0; line-height: 1.5; }
 
+/* ---------- 3 düğmeli iş kartı ---------- */
+.is2 { background: var(--kart); border-radius: 18px; box-shadow: var(--golge); padding: 14px 12px 12px 18px; margin-bottom: 10px; position: relative; overflow: hidden; transition: opacity .2s; }
+.is2::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--renk, var(--marka)); }
+.is2-ust { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.is2 .govde { flex: 1; min-width: 0; }
+.is2 .ad { font-weight: 750; font-size: 16.5px; line-height: 1.3; }
+.is2 .bilgi { color: var(--soluk); font-size: 13.5px; margin-top: 2px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.is2 .daha { flex: none; width: 30px; height: 30px; display: grid; place-items: center; color: var(--soluk); opacity: .7; }
+.uclu { display: grid; grid-template-columns: 1fr .86fr 1.14fr; gap: 6px; margin-top: 12px; }
+.uclu button { min-height: 46px; border-radius: 13px; font-weight: 800; font-size: 14px; letter-spacing: -.01em; padding: 0 4px; white-space: nowrap; overflow: hidden; transition: transform .1s; }
+.uclu button:active { transform: scale(.95); }
+.u-yap { background: var(--yesil); color: #fff; box-shadow: 0 6px 14px -8px var(--yesil); }
+.u-aktar { background: var(--markaZ); color: var(--marka); }
+.u-yok { background: var(--zemin2); color: var(--soluk); }
+.sonuc { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-weight: 800; font-size: 14px; }
+.geri-al { color: var(--marka); font-weight: 800; font-size: 13.5px; padding: 6px 12px; border-radius: 10px; background: var(--markaZ); }
+.d-yapildi .ad, .d-kisa .ad { color: var(--soluk); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.d-yapildi .sonuc span { color: var(--yesil); }
+.d-kisa .sonuc span { color: var(--sari); }
+.d-yapilmadi { opacity: .72; box-shadow: none; background: var(--zemin2); }
+.d-yapilmadi .sonuc span { color: var(--soluk); }
+.d-yapildi, .d-kisa, .d-yapilmadi { padding-top: 11px; padding-bottom: 9px; }
+.is2.yeni-bitti { animation: kutla .35s ease; }
+
 /* ---------- ekle penceresi ---------- */
 .soru { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 800; margin: 0 2px 9px; }
 .soru i { font-style: normal; flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--marka); color: #fff; display: grid; place-items: center; font-size: 13.5px; }

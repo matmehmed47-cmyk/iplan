@@ -78,6 +78,7 @@
   let acikTabaka = null;
   function tabaka(icerik) {
     tabakaKapat(true);
+    document.getElementById('yudum').classList.remove('acik');
     const perde = h('div', { class: 'perde', onclick: () => tabakaKapat() });
     const t = h('div', { class: 'tabaka', role: 'dialog' }, h('div', { class: 'ic' }, h('div', { class: 'tutamak' }), icerik));
     document.body.append(perde, t);
@@ -116,27 +117,6 @@
     return s;
   }
 
-  function isSatiri(o, gun) {
-    const g = M.gorev(v, o.planId, o.gorevId) || {};
-    const bitti = M.bittiMi(o);
-    const tasindi = o.asil !== o.tarih && o.tarih;
-    const satir = h('div', { class: `is${bitti ? ' bitti' : ''}${o.durum === 'kisa' ? ' kisa' : ''}${sonBiten === o.id ? ' yeni-bitti' : ''}`, '--renk': planRenk(o) },
-      h('button', { class: 'tik', type: 'button', 'aria-label': bitti ? 'Geri al' : 'Yaptım', onclick: (e) => { e.stopPropagation(); hizliIsaret(o); } }, ikon('tik', 18, { kalin: 3 })),
-      h('div', { class: 'govde', onclick: () => isMenu(o, gun) },
-        h('div', { class: 'ad' }, M.isAdi(v, o)),
-        h('div', { class: 'bilgi' }, `${planSimge(o)} ${(M.plan(v, o.planId) || {}).ad || ''}`, g.dk ? ` · ${g.dk} dk` : '',
-          o.durum === 'kisa' ? h('span', { class: 'etiket sari' }, 'kısa') : null,
-          tasindi ? h('span', { class: 'etiket mor' }, `${kisaTarih(o.asil)}'den`) : null)),
-      h('button', { class: 'daha', type: 'button', 'aria-label': 'Seçenekler', onclick: () => isMenu(o, gun) }, ikon('daha', 20)));
-    return satir;
-  }
-
-  function hizliIsaret(o) {
-    const bitti = M.bittiMi(o);
-    if (!bitti) sonBiten = o.id;
-    degistir(() => M.isaretle(v, o.id, bitti ? 'bekliyor' : 'yapildi', bugun()), bitti ? 'İşaret kaldırıldı' : kutlama());
-    setTimeout(() => { sonBiten = null; }, 600);
-  }
   const KUTLAMA = ['Harika, bir iş daha bitti! 🎉', 'Süpersin! ✅', 'Bugün de yaptın 💪', 'Damla damla göl olur 💧', 'Seri büyüyor 🔥'];
   const kutlama = () => KUTLAMA[Math.floor(Math.random() * KUTLAMA.length)];
 
@@ -307,20 +287,73 @@
   function gunListesi(d) {
     const durdu = M.araMi(v, d);
     const isler = durdu ? [] : M.gunIsleri(v, d).filter((o) => o.durum !== 'birakildi' && o.durum !== 'ara')
-      .map((o) => ({ tur: 'is', o, d, bitti: M.bittiMi(o), saat: null }));
-    const notlar = (durdu && v.ara && v.ara.notSus) ? [] : M.gunNotlari(v, d).map((n) => ({ tur: 'not', n, d, bitti: M.notBittiMi(v, n, d), saat: n.saat }));
-    return [...notlar.filter((x) => x.saat), ...isler, ...notlar.filter((x) => !x.saat)].sort((a, b) => a.bitti - b.bitti);
+      .map((o) => ({ tur: 'is', o, d, durum: o.durum, anahtar: o.id, bitti: M.bittiMi(o), acik: o.durum === 'bekliyor', saat: null }));
+    const notlar = (durdu && v.ara && v.ara.notSus) ? [] : M.gunNotlari(v, d).map((n) => {
+      const dr = M.notDurum(v, n, d);
+      return { tur: 'not', n, d, durum: dr, anahtar: `${n.id}|${d}`, bitti: dr === 'yapildi', acik: dr === 'bekliyor', saat: n.saat };
+    });
+    return [...notlar.filter((x) => x.saat), ...isler, ...notlar.filter((x) => !x.saat)].sort((a, b) => b.acik - a.acik);
   }
-  const satir = (x) => (x.tur === 'is' ? isSatiri(x.o, x.d) : notIsSatiri(x.n, x.d));
+  /**
+   * Bir iş kartı. Bugün ya da geçmiş günde karar verilmemişse altında 3 düğme:
+   * ✓ Yaptım · → Aktar · ✕ Yapmadım. Karar verilince kart küçülür, sonucu ve "Geri al" görünür.
+   */
+  function satir(x) {
+    const o = x.o, n = x.n;
+    const g = x.tur === 'is' ? (M.gorev(v, o.planId, o.gorevId) || {}) : {};
+    const ad = x.tur === 'is' ? M.isAdi(v, o) : n.baslik;
+    const bilgi = x.tur === 'is'
+      ? [`${planSimge(o)} ${(M.plan(v, o.planId) || {}).ad || ''}`, g.dk ? ` · ${g.dk} dk` : '', o.tarih && o.asil !== o.tarih ? h('span', { class: 'etiket mor' }, `${kisaTarih(o.asil)}'den`) : null]
+      : [n.saat ? '🔔 hatırlatma var' : 'gün içinde', n.tekrar !== 'yok' ? h('span', { class: 'etiket' }, TEKRAR_AD[n.tekrar]) : null];
+    const menu = () => (x.tur === 'is' ? isMenu(o, x.d) : notMenu(n, x.d));
+    const kart = h('div', { class: `is2 d-${x.durum}${sonBiten === x.anahtar ? ' yeni-bitti' : ''}`, '--renk': x.tur === 'is' ? planRenk(o) : '#e39a0c' },
+      h('div', { class: 'is2-ust', onclick: menu },
+        h('div', { class: 'govde' }, h('div', { class: 'ad' }, ad), h('div', { class: 'bilgi' }, ...bilgi)),
+        x.saat ? h('span', { class: 'saat-sag' }, x.saat) : null,
+        h('span', { class: 'daha' }, ikon('daha', 20))));
+    if (x.durum === 'bekliyor' && x.d <= bugun()) {
+      kart.append(h('div', { class: 'uclu' },
+        h('button', { type: 'button', class: 'u-yap', onclick: () => karar(x, 'yapildi') }, '✓ Yaptım'),
+        h('button', { type: 'button', class: 'u-aktar', onclick: () => aktarSec(x) }, '→ Aktar'),
+        h('button', { type: 'button', class: 'u-yok', onclick: () => karar(x, 'yapilmadi') }, '✕ Yapmadım')));
+    } else if (x.durum !== 'bekliyor') {
+      kart.append(h('div', { class: 'sonuc' },
+        h('span', {}, { yapildi: '✓ Yapıldı', kisa: '🌤️ Kısa yapıldı', yapilmadi: '✕ Yapılmadı' }[x.durum] || ''),
+        h('button', { type: 'button', class: 'geri-al', onclick: () => karar(x, 'bekliyor') }, 'Geri al')));
+    }
+    return kart;
+  }
+
+  /** Yaptım / Yapmadım / Geri al: hem plan işleri hem kendi eklediklerin için. */
+  function karar(x, durum) {
+    if (durum === 'yapildi') sonBiten = x.anahtar;
+    const mesaj = durum === 'yapildi' ? kutlama() : durum === 'yapilmadi' ? 'Tamam, "yapılmadı" diye not ettim' : 'Geri alındı';
+    degistir(() => {
+      if (x.tur === 'is') M.isaretle(v, x.o.id, durum, bugun());
+      else {
+        const k = `${x.n.id}|${x.d}`;
+        if (durum === 'bekliyor') delete v.notBitti[k]; else v.notBitti[k] = durum === 'yapildi' ? true : 'atla';
+      }
+    }, mesaj, durum !== 'bekliyor');
+    setTimeout(() => { sonBiten = null; }, 600);
+  }
+
+  function aktarSec(x) {
+    const ad = x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik;
+    const yarin = x.tur === 'is' ? M.yarin(bugun()) : M.gunEkle(bugun(), 1);
+    const aktar = (hedef) => (x.tur === 'is' ? tasiIste(x.o, hedef) : degistir(() => notTasi(x.n, x.d, hedef), `${gunAdi(hedef)} gününe aktarıldı`));
+    tabaka([h('h2', {}, 'Ne zamana aktarayım?'), h('p', { class: 'aciklama' }, ad),
+      secenek('➡️', gunAdi(yarin), `${kisaTarih(yarin)} ${M.GUNLER[M.haftaGunu(yarin)]}`, () => { tabakaKapat(); aktar(yarin); }),
+      secenek('📅', 'Gün seç', 'Önümüzdeki günlerden birini seç', () => (x.tur === 'is' ? gunSec(x.o) : notGunSec(x.n, x.d)))]);
+  }
 
   /** Ana sayfadaki "Sıradaki iş": saati gelmemiş ilk saatli iş, yoksa ilk yapılmamış iş. */
   function siradaki(liste) {
-    const acik = liste.filter((x) => !x.bitti);
+    const acik = liste.filter((x) => x.acik);
     const simdi = M.saatStr(Date.now());
     return acik.find((x) => x.saat && x.saat >= simdi) || acik.find((x) => !x.saat) || acik[0] || null;
   }
 
-  function isaretleX(x) { if (x.tur === 'is') hizliIsaret(x.o); else notIsaret(x.n, x.d); }
 
   // =====================================================================
   // ANA SAYFA
@@ -344,7 +377,7 @@
       kutu.append(h('div', { class: 'bolum-ad' }, 'SIRADAKİ İŞ'),
         h('div', { class: 'sira-is' },
           h('div', { class: 'govde', onclick: () => (sira.tur === 'is' ? isMenu(sira.o, d) : notMenu(sira.n, d)) }, h('b', {}, ad), h('small', {}, alt)),
-          h('button', { class: 'yaptim', type: 'button', onclick: () => isaretleX(sira) }, ikon('tik', 18, { kalin: 3 }), 'Yaptım')));
+          h('button', { class: 'yaptim', type: 'button', onclick: () => karar(sira, 'yapildi') }, ikon('tik', 18, { kalin: 3 }), 'Yaptım')));
     } else if (liste.length) {
       kutu.append(h('div', { class: 'bos-mini' }, h('span', {}, '🎉'), h('div', {}, h('b', {}, 'Bugünkü her şey tamam!'), h('small', {}, 'Gurur duy. Yarın görüşürüz.'))));
     } else {
@@ -383,7 +416,7 @@
     if (liste.length) {
       sayfa.append(h('div', { class: 'ilerleme' },
         h('span', { class: 'cubuk' }, h('i', { style: { width: `${(biten / liste.length) * 100}%` } })),
-        h('b', {}, `${biten} / ${liste.length} bitti`),
+        h('b', {}, `${biten} / ${liste.length} yapıldı`),
         h('span', { class: 'seri-rozet' }, `🔥 ${M.seri(v, d)}`)));
     }
 
@@ -398,25 +431,14 @@
       sayfa.append(h('div', { class: 'kart bos' }, h('div', { class: 'buyuk' }, '🌙'), h('h3', {}, 'Bugün iş yok'),
         h('p', {}, 'Eklemek için alttaki ＋ düğmesine bas.')));
     }
-    if (liste.length) sayfa.append(h('p', { class: 'ipucu' }, '💡 Yuvarlağa dokun: yapıldı. İşin üstüne dokun: başka güne taşı, düzenle ya da sil.'));
+    if (liste.length) sayfa.append(h('p', { class: 'ipucu' }, '💡 Her işin altındaki düğmelerle karar ver. İşin adına dokunursan daha fazla seçenek açılır: kısa yaptım, düzenle, sil.'));
     kok.append(sayfa);
   }
 
   // ---------- kendi eklediğin işler (notlar) ----------
-  function notIsSatiri(n, d) {
-    const bitti = M.notBittiMi(v, n, d);
-    return h('div', { class: `is${bitti ? ' bitti' : ''}${sonBiten === `${n.id}|${d}` ? ' yeni-bitti' : ''}`, '--renk': '#e39a0c' },
-      h('button', { class: 'tik', type: 'button', 'aria-label': bitti ? 'Geri al' : 'Yaptım', onclick: (e) => { e.stopPropagation(); notIsaret(n, d); } }, ikon('tik', 18, { kalin: 3 })),
-      h('div', { class: 'govde', onclick: () => notMenu(n, d) },
-        h('div', { class: 'ad' }, n.baslik),
-        h('div', { class: 'bilgi' }, n.saat ? '🔔 hatırlatma var' : 'gün içinde', n.tekrar !== 'yok' ? h('span', { class: 'etiket' }, TEKRAR_AD[n.tekrar]) : null)),
-      n.saat ? h('span', { class: 'saat-sag' }, n.saat) : null,
-      h('button', { class: 'daha', type: 'button', 'aria-label': 'Seçenekler', onclick: () => notMenu(n, d) }, ikon('daha', 20)));
-  }
-
   function notIsaret(n, d) {
     const k = `${n.id}|${d}`;
-    const bitti = !!v.notBitti[k];
+    const bitti = v.notBitti[k] === true;
     if (!bitti) sonBiten = k;
     degistir(() => { if (bitti) delete v.notBitti[k]; else v.notBitti[k] = true; }, bitti ? 'İşaret kaldırıldı' : kutlama());
     setTimeout(() => { sonBiten = null; }, 600);
@@ -778,7 +800,7 @@
         saatSatiri('☀️', 'Gün içi', 'Günün işleri ve notları', 'ogle'),
         saatSatiri('🌙', 'Akşam', '"Yaptın mı?" sorusu', 'aksam'),
         h('div', { class: 'satir', style: { display: 'block' } }, h('div', { class: 'yazi', style: { marginBottom: '10px' } }, h('b', {}, '🏠 Eve geldim'), h('span', {}, ' · kaç dakika sonra hatırlatayım?')), sayiSecim([15, 30, 45, 60], 'eveDk', ' dk')),
-        h('div', { class: 'satir', style: { display: 'block' } }, h('div', { class: 'yazi', style: { marginBottom: '10px' } }, h('b', {}, '📦 Günlük iş sınırı'), h('span', {}, ' · bir güne en fazla kaç iş')), sayiSecim([1, 2, 3, 4], 'gunlukSinir', ' iş')),
+        h('div', { class: 'satir', style: { display: 'block' } }, h('div', { class: 'yazi', style: { marginBottom: '10px' } }, h('b', {}, '📦 Günlük iş sınırı'), h('span', {}, ' · bir güne en fazla kaç iş')), sayiSecim([2, 3, 4, 5], 'gunlukSinir', ' iş')),
         h('div', { class: 'anahtar', style: { borderTop: '1px solid var(--cizgi)' } }, h('span', { class: 'yazi' }, h('b', {}, '📊 Pazar akşamı haftalık özet'), h('span', {}, 'Saat 20:00\'de')), ozetDug)));
 
     const adGirdi = h('input', { class: 'girdi', value: v.ad, maxlength: 30, placeholder: 'Adın', onchange: (e) => degistir(() => { v.ad = e.target.value.trim(); }, 'Kaydedildi', false) });
@@ -875,6 +897,7 @@
     }
     const tema = params.get('tema'); if (tema) document.documentElement.dataset.tema = tema;
     if (params.has('demo')) demoVeri();
+    M.oeBol(v, bugun());
     tazele();
     surumDenetle();
   }

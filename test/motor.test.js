@@ -17,7 +17,7 @@ test('tarih yardımcıları', () => {
 test('Open English haftası doğru dağılıyor', () => {
   const v = kur();
   const adlar = [0, 1, 2, 3, 4, 5, 6].map((i) => M.gunIsleri(v, M.gunEkle(PZT, i)).map((o) => o.gorevId).join());
-  assert.deepEqual(adlar, ['canli', 'unite', 'canli', 'okuma', 'canli', 'unite', '']);
+  assert.deepEqual(adlar, ['canli', 'unite,tekrar', 'canli', 'okuma,jenny', 'canli', 'unite,tekrar', '']);
 });
 
 test('işaretleme, kota ve aylık sayaç', () => {
@@ -25,7 +25,7 @@ test('işaretleme, kota ve aylık sayaç', () => {
   M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
   M.isaretle(v, 'oe|unite|2026-12-08', 'kisa', '2026-12-08');
   const k = M.haftaKota(v, v.planlar[0], '2026-12-08');
-  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 2, 0.5], ['okuma', 1, 0]]);
+  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 2, 0.5], ['tekrar', 2, 0], ['okuma', 1, 0], ['jenny', 1, 0]]);
   assert.equal(M.aylikSayac(v, v.planlar[0], v.planlar[0].gorevler[0], PZT).kullanilan, 1);
   // canlı ders kısa yapılamaz → yapıldı sayılır
   M.isaretle(v, 'oe|canli|2026-12-09', 'kisa', '2026-12-09');
@@ -37,14 +37,15 @@ test('gün dönümü: yapılmayan iş kalanlara düşer, taşınabilir', () => {
   v.sonKontrol = '2026-12-06';
   M.gunDonumu(v, '2026-12-09'); // Pzt ve Salı geçti
   const kal = M.kalanlar(v).map((o) => o.id);
-  assert.deepEqual(kal, [`oe|canli|${PZT}`, 'oe|unite|2026-12-08']);
+  assert.deepEqual(kal, [`oe|canli|${PZT}`, 'oe|unite|2026-12-08', 'oe|tekrar|2026-12-08']);
   M.tasi(v, kal[0], '2026-12-12');
   assert.ok(M.gunIsleri(v, '2026-12-12').some((o) => o.id === kal[0]));
-  assert.equal(M.kalanlar(v).length, 1);
+  assert.equal(M.kalanlar(v).length, 2);
 });
 
 test('günlük sınır: dolu güne taşırken uyarı ve boş gün önerisi', () => {
   const v = kur();
+  v.ayar.gunlukSinir = 2;
   M.tasi(v, 'oe|okuma|2026-12-10', PZT); // Pazartesi artık 2 iş
   const k = M.tasimaKontrol(v, PZT, 'oe|unite|2026-12-08');
   assert.equal(k.dolu, true);
@@ -120,4 +121,29 @@ test('plan güncellemesi geçmişi bozmaz', () => {
   M.planGuncelle(v, 'oe', { ...p, gorevler: p.gorevler.map((g) => g.id === 'unite' ? { ...g, gunler: [3] } : g) }, '2026-12-09');
   assert.ok(M.gunIsleri(v, '2026-12-08').some((o) => o.gorevId === 'unite')); // geçmiş Salı korunur
   assert.ok(M.gunIsleri(v, '2026-12-10').some((o) => o.gorevId === 'unite')); // yeni gün Perşembe
+});
+
+test('eski birleşik Open English planı ikiye bölünür, geçmiş korunur', () => {
+  const v = M.yeniVeri('2026-12-09'); v.olusturma = '2026-11-01';
+  const p = M.oePlani('2026-11-30');
+  p.gorevler = [p.gorevler[0], { id: 'unite', ad: 'Ünite dersi + sesli tekrar', dk: 20, gunler: [1, 5] }, { id: 'okuma', ad: 'Haber metni + Jenny', dk: 15, gunler: [3] }];
+  v.planlar.push(p);
+  M.isaretle(v, 'oe|unite|2026-12-08', 'yapildi', '2026-12-08');
+  assert.equal(M.oeBol(v, '2026-12-09'), true);
+  assert.equal(M.oeBol(v, '2026-12-09'), false); // ikinci kez dokunmaz
+  assert.deepEqual(M.gunIsleri(v, '2026-12-10').map((o) => o.gorevId), ['okuma', 'jenny']);
+  assert.equal(M.ornek(v, 'oe|unite|2026-12-08').durum, 'yapildi');
+});
+
+test('yapmadım: kalanlara düşmez, hatırlatma gelmez', () => {
+  const v = kur();
+  M.isaretle(v, 'oe|unite|2026-12-08', 'yapilmadi', '2026-12-08');
+  v.sonKontrol = PZT;
+  M.gunDonumu(v, '2026-12-09');
+  assert.deepEqual(M.kalanlar(v).map((o) => o.gorevId), ['tekrar']);
+  v.notlar.push({ id: 'n1', baslik: 'Dişçi', tarih: '2026-12-10', saat: '15:00', tekrar: 'yok' });
+  v.notBitti['n1|2026-12-10'] = 'atla';
+  assert.equal(M.notDurum(v, v.notlar[0], '2026-12-10'), 'yapilmadi');
+  assert.equal(M.notBittiMi(v, v.notlar[0], '2026-12-10'), false);
+  assert.ok(!M.alarmlar(v, new Date(2026, 11, 9, 9, 0).getTime()).some((x) => x.tur === 'not'));
 });

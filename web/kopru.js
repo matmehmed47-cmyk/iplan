@@ -20,6 +20,7 @@ window.Kopru = (() => {
       paylas: (ad, metin) => A.paylas(ad, metin),
       surumKodu: () => Number(A.surumKodu()) || 0,
       disAc: (u) => A.disAc(u),
+      arayuzSurumu: () => (typeof A.arayuzSurumu === 'function' ? String(A.arayuzSurumu() || '') : ''),
     };
   }
   const ANAHTAR = 'iplan-veri';
@@ -39,5 +40,6 @@ window.Kopru = (() => {
     },
     surumKodu: () => 0,
     disAc: (u) => window.open(u, '_blank'),
+    arayuzSurumu: () => '',
   };
 })();

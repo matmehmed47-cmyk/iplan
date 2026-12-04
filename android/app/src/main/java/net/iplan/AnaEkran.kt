@@ -35,7 +35,8 @@ class AnaEkran : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Bildirim.kanallar(this)
-        val yukleyici = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        Arayuz.hazirla(this)
+        val yukleyici = WebViewAssetLoader.Builder().addPathHandler("/assets/", Arayuz.Yol(this)).build()
         web = WebView(this)
         setContentView(web)
         web.settings.javaScriptEnabled = true
@@ -79,6 +80,13 @@ class AnaEkran : Activity() {
     override fun onResume() {
         super.onResume()
         if (hazir) web.evaluateJavascript("window.iplanDondu && iplanDondu()", null)
+        Arayuz.denetle(this) { runOnUiThread { yeniArayuz() } }
+    }
+
+    /** Yeni tasarım indi: sayfa izin verirse hemen yenile (açık pencere varsa kapanınca yenilenir). */
+    private fun yeniArayuz() {
+        if (isFinishing) return
+        web.evaluateJavascript("window.iplanYeniArayuz ? iplanYeniArayuz() : 'yok'") { s -> if (s == "\"yok\"") web.reload() }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -174,5 +182,6 @@ class AnaEkran : Activity() {
             if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode else @Suppress("DEPRECATION") pi.versionCode.toLong()
         } catch (_: Exception) { 0L }
         @JavascriptInterface fun disAc(u: String) { ayarAc(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
+        @JavascriptInterface fun arayuzSurumu(): String = Arayuz.surum(this@AnaEkran)
     }
 }

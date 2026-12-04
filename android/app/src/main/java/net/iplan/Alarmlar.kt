@@ -22,6 +22,10 @@ object Alarmlar {
         return PendingIntent.getBroadcast(c, a.getInt("id"), i, bayrak or PendingIntent.FLAG_IMMUTABLE)
     }
 
+    /** Saat simgesine dokununca iPlan açılsın. */
+    private fun acilis(c: Context): PendingIntent =
+        PendingIntent.getActivity(c, 1, Intent(c, AnaEkran::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
     fun tamAlarmVar(c: Context): Boolean {
         val am = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
@@ -52,7 +56,8 @@ object Alarmlar {
             if (zaman <= simdi) continue
             val p = pi(c, a) ?: continue
             try {
-                if (tam) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, p)
+                // Çalar saat türü: telefon bunu uyku modunda bile ertelemez (Tecno/HiOS pil tasarrufu dahil).
+                if (tam) am.setAlarmClock(AlarmManager.AlarmClockInfo(zaman, acilis(c)), p)
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, p)
             } catch (_: SecurityException) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, p)

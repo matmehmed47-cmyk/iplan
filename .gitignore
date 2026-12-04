@@ -3,3 +3,4 @@ android/.gradle/
 android/app/src/main/assets/
 *.apk
 node_modules/
+web/arayuz.json

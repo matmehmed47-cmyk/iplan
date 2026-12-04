@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPlan · Yeni tasarım seçenekleri</title>
+<style>
+:root{--mor:#5a4bd8;--mor2:#8b6cff;--acik:#efecff;--zemin:#f6f4ef;--kart:#fff;--yazi:#1e1b2e;--soluk:#7a7790;--cizgi:#ebe8e1;--yesil:#1fa35c;--sari:#fff4c2}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#e9e6f5;color:var(--yazi);padding:18px 12px 60px}
+h1{font-size:22px;text-align:center;margin-bottom:6px}
+.ust-aciklama{text-align:center;color:var(--soluk);font-size:15px;max-width:520px;margin:0 auto 16px;line-height:1.45}
+.sekmeler{display:flex;gap:8px;justify-content:center;position:sticky;top:8px;z-index:9;margin-bottom:18px}
+.sekmeler button{border:0;background:#fff;padding:11px 16px;border-radius:999px;font-size:15px;font-weight:700;color:var(--soluk);box-shadow:0 2px 8px #0001}
+.sekmeler button.acik{background:var(--mor);color:#fff}
+.secenek{display:none;max-width:900px;margin:0 auto}.secenek.acik{display:block}
+.baslik{text-align:center;margin-bottom:4px;font-size:20px}
+.ozet{text-align:center;color:var(--soluk);max-width:480px;margin:0 auto 18px;line-height:1.45;font-size:15px}
+.ozet b{color:var(--yazi)}
+.telefonlar{display:flex;flex-wrap:wrap;gap:22px;justify-content:center}
+.tel-kap{display:flex;flex-direction:column;align-items:center;gap:8px}
+.tel-ad{font-weight:700;color:var(--mor);font-size:14px}
+.tel{width:320px;height:660px;border-radius:40px;background:#18162a;padding:9px;box-shadow:0 20px 40px #2a1f6a33}
+.ekran{width:100%;height:100%;border-radius:32px;background:var(--zemin);overflow:hidden;position:relative;display:flex;flex-direction:column}
+.dur{height:26px;display:flex;justify-content:space-between;padding:6px 22px 0;font-size:11px;font-weight:700;color:#444}
+.icerik{flex:1;overflow:hidden;padding:6px 16px 0}
+/* ortak parçalar */
+.tarih{font-size:12px;font-weight:700;color:var(--soluk);letter-spacing:.06em}
+.selam{font-size:21px;font-weight:800;margin-top:2px}
+.ust{display:flex;justify-content:space-between;align-items:flex-start}
+.cark{width:38px;height:38px;border-radius:12px;background:#fff;display:grid;place-items:center;font-size:18px;box-shadow:0 1px 4px #0001}
+.ilerleme{margin:14px 0 6px;background:#fff;border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 1px 4px #0000000a}
+.cubuk{flex:1;height:10px;border-radius:9px;background:#eee9fb;overflow:hidden}.cubuk i{display:block;height:100%;width:50%;background:linear-gradient(90deg,var(--mor),var(--mor2));border-radius:9px}
+.ilerleme small{font-weight:700;font-size:13px;white-space:nowrap}
+.seri{font-size:13px;font-weight:700;background:#fff3e6;color:#c25b00;padding:4px 9px;border-radius:999px}
+.bolum{font-size:13px;font-weight:800;color:var(--soluk);margin:14px 2px 8px;letter-spacing:.04em}
+.is{background:#fff;border-radius:16px;padding:12px;display:flex;align-items:center;gap:12px;margin-bottom:8px;box-shadow:0 1px 4px #0000000a}
+.yuvarlak{width:30px;height:30px;border-radius:50%;border:2.5px solid #d9d4ea;flex:none}
+.yuvarlak.tik{background:var(--yesil);border-color:var(--yesil);display:grid;place-items:center;color:#fff;font-size:16px;font-weight:900}
+.is .ad{font-weight:700;font-size:15.5px}.is.bitti .ad{text-decoration:line-through;color:var(--soluk)}
+.is .alt{font-size:12.5px;color:var(--soluk);margin-top:2px}
+.is .saat{margin-left:auto;font-weight:800;font-size:14px;color:var(--mor);white-space:nowrap}
+.is.kalan{background:#fff8e8;box-shadow:none;border:1.5px dashed #f0cf7a}
+.mini-btn{margin-left:auto;background:var(--acik);color:var(--mor);font-weight:800;font-size:12.5px;border-radius:10px;padding:7px 10px;white-space:nowrap}
+.eve{display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:11px 12px;font-size:14px;font-weight:700;color:#444;box-shadow:0 1px 4px #0000000a}
+.ekle{position:absolute;left:16px;right:16px;bottom:16px;height:56px;border-radius:18px;background:linear-gradient(135deg,var(--mor),var(--mor2));color:#fff;font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 10px 24px #5a4bd855}
+/* not kağıdı açıklamalar */
+.etiket{position:absolute;width:24px;height:24px;border-radius:50%;background:#f5b400;border:2.5px solid #fff;box-shadow:0 2px 8px #0003;z-index:5;font-size:0;transform:none!important;left:auto}
+.etiket::before{content:attr(data-n);display:grid;place-items:center;width:100%;height:100%;color:#fff;font-size:12px;font-weight:900}
+.aciklama{width:320px;list-style:none;margin-top:4px}
+.aciklama li{display:flex;gap:9px;align-items:flex-start;background:#fff;border-radius:12px;padding:9px 11px;margin-bottom:6px;font-size:14.5px;font-weight:600;line-height:1.35}
+.aciklama li span{flex:none;width:22px;height:22px;border-radius:50%;background:#f5b400;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:900}
+/* seçenek 1: hafta şeridi */
+.serit{display:flex;justify-content:space-between;margin-top:12px}
+.serit div{width:36px;text-align:center;padding:6px 0;border-radius:14px;font-size:11px;font-weight:700;color:var(--soluk)}
+.serit b{display:block;font-size:16px;color:var(--yazi);margin-top:2px}
+.serit .bu{background:var(--mor);color:#fff}.serit .bu b{color:#fff}
+.serit i{display:block;width:5px;height:5px;border-radius:50%;background:var(--mor2);margin:3px auto 0}.serit .bu i{background:#fff}
+/* seçenek 2: alt menü */
+.alt2{height:74px;background:#fff;display:flex;align-items:center;justify-content:space-around;border-top:1px solid var(--cizgi);flex:none}
+.alt2 div{text-align:center;font-size:12px;font-weight:700;color:var(--soluk);width:80px}.alt2 div span{display:block;font-size:22px}
+.alt2 .secili{color:var(--mor)}
+.arti{width:60px!important;height:60px;border-radius:20px;background:linear-gradient(135deg,var(--mor),var(--mor2));color:#fff!important;font-size:32px!important;display:grid;place-items:center;margin-top:-34px;box-shadow:0 8px 20px #5a4bd855}
+.ay{background:#fff;border-radius:18px;padding:10px;margin-top:10px}
+.ay .gb{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;font-weight:700;color:var(--soluk);gap:2px}
+.ay .gun{font-size:13.5px;color:var(--yazi);padding:6px 0;border-radius:10px;position:relative}
+.ay .gun.not::after{content:"";position:absolute;left:50%;bottom:2px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--mor2)}
+.ay .gun.bu{background:var(--mor);color:#fff}.ay .gun.soluk{color:#ccc}
+/* seçenek 3: büyük düğmeler */
+.karolar{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.karo{border-radius:22px;padding:16px 14px;height:132px;display:flex;flex-direction:column;justify-content:space-between;color:#fff}
+.karo span{font-size:30px}.karo b{font-size:17px}.karo small{display:block;font-size:12px;opacity:.9;margin-top:3px;font-weight:600}
+.k1{background:linear-gradient(135deg,#5a4bd8,#8b6cff)}.k2{background:linear-gradient(135deg,#1fa35c,#5fd18f)}
+.k3{background:linear-gradient(135deg,#f08a24,#ffb15c)}.k4{background:linear-gradient(135deg,#3b6cf6,#6fa0ff)}
+.siradaki{background:#fff;border-radius:18px;padding:14px;margin-top:14px;box-shadow:0 1px 4px #0000000a}
+.siradaki .bolum{margin:0 0 8px}
+/* ekleme ekranı */
+.form-ust{display:flex;align-items:center;gap:10px;margin:6px 0 14px}.form-ust .geri{font-size:22px}.form-ust b{font-size:20px}
+.alan{margin-bottom:16px}
+.alan label{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800;margin-bottom:8px}
+.alan label i{font-style:normal;width:24px;height:24px;border-radius:50%;background:var(--mor);color:#fff;display:grid;place-items:center;font-size:13px}
+.kutu{background:#fff;border:2px solid var(--mor2);border-radius:14px;padding:13px 14px;font-size:15px;color:#aaa}
+.cipler{display:flex;gap:7px;flex-wrap:wrap}
+.cip{background:#fff;border:1.5px solid var(--cizgi);border-radius:12px;padding:9px 12px;font-size:14px;font-weight:700;color:#555}
+.cip.sec{background:var(--acik);border-color:var(--mor);color:var(--mor)}
+.kaydet{position:absolute;left:16px;right:16px;bottom:16px;height:54px;border-radius:16px;background:var(--mor);color:#fff;font-size:17px;font-weight:800;display:grid;place-items:center}
+.ortak{max-width:520px;margin:34px auto 0;background:#fff;border-radius:22px;padding:18px;line-height:1.5;font-size:15px}
+.ortak h3{margin-bottom:8px}.ortak li{margin-left:20px;margin-bottom:4px}
+</style>
+</head>
+<body>
+<h1>iPlan · Yeni tasarım</h1>
+<p class="ust-aciklama">Üç seçenek var. Üstteki düğmelerle aralarında geçiş yap. <b>Sarı numaralar</b> neyin ne işe yaradığını gösteriyor, açıklaması telefonun altında.</p>
+<div class="sekmeler">
+  <button class="acik" data-s="1">Seçenek 1</button><button data-s="2">Seçenek 2</button><button data-s="3">Seçenek 3</button>
+</div>
+
+<!-- ================= SEÇENEK 1 ================= -->
+<section class="secenek acik" id="s1">
+  <h2 class="baslik">1 · Tek Sayfa</h2>
+  <p class="ozet"><b>Altta menü yok.</b> Her şey tek sayfada. Üstteki günlere dokunarak başka güne bakarsın. Eklemek için alttaki büyük düğme.</p>
+  <div class="telefonlar">
+    <div class="tel-kap"><div class="tel-ad">Ana ekran</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="ust"><div><div class="tarih">4 ARALIK CUMA</div><div class="selam">Merhaba Mehmetnur</div></div><div class="cark">⚙️</div></div>
+        <div class="serit">
+          <div>Pzt<b>30</b><i></i></div><div>Sal<b>1</b><i></i></div><div>Çar<b>2</b><i></i></div><div>Per<b>3</b><i></i></div><div class="bu">Cum<b>4</b><i></i></div><div>Cmt<b>5</b><i></i></div><div>Paz<b>6</b></div>
+        </div>
+        <div class="ilerleme"><div class="cubuk"><i></i></div><small>1 / 2 bitti</small><span class="seri">🔥 18</span></div>
+        <div class="bolum">BUGÜN YAPACAKLARIM</div>
+        <div class="is bitti"><div class="yuvarlak tik">✓</div><div><div class="ad">Canlı ders</div><div class="alt">🇬🇧 Open English · 25 dk</div></div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Özgür Hoca'yı ara</div><div class="alt">🔔 hatırlatma var</div></div><div class="saat">16:00</div></div>
+        <div class="is kalan"><div class="yuvarlak"></div><div><div class="ad">Haber metni</div><div class="alt">Dün kalmıştı</div></div><div class="mini-btn">Bugüne al</div></div>
+        <div class="eve">🏠 Eve geldim <span style="margin-left:auto;color:var(--soluk);font-weight:600;font-size:12.5px">30 dk sonra hatırlat</span></div>
+      </div>
+      <div class="ekle">＋ Ekle</div>
+      <div class="etiket" data-n="1" style="top:104px;right:8px">Günlere dokun, o günü gör</div>
+      <div class="etiket" data-n="2" style="top:262px;left:8px">Yuvarlağa dokun → yapıldı ✓</div>
+      <div class="etiket" data-n="3" style="bottom:56px;right:8px">Yeni iş / not buradan</div>
+      <div class="etiket" data-n="4" style="top:30px;right:8px">Sağ üstteki çark: Ayarlar</div>
+    </div></div></div>
+  </div>
+</section>
+
+<!-- ================= SEÇENEK 2 ================= -->
+<section class="secenek" id="s2">
+  <h2 class="baslik">2 · İki Bölüm</h2>
+  <p class="ozet">Altta <b>sadece 2 bölüm</b> var: <b>Bugün</b> ve <b>Takvim</b>. Ortadaki büyük <b>＋</b> ile eklersin.</p>
+  <div class="telefonlar">
+    <div class="tel-kap"><div class="tel-ad">Bugün</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="ust"><div><div class="tarih">4 ARALIK CUMA</div><div class="selam">Bugün</div></div><div class="cark">⚙️</div></div>
+        <div class="ilerleme"><div class="cubuk"><i></i></div><small>1 / 2 bitti</small><span class="seri">🔥 18</span></div>
+        <div class="is kalan"><div class="yuvarlak"></div><div><div class="ad">Haber metni</div><div class="alt">Dün kalmıştı</div></div><div class="mini-btn">Bugüne al</div></div>
+        <div class="bolum">YAPACAKLARIM</div>
+        <div class="is bitti"><div class="yuvarlak tik">✓</div><div><div class="ad">Canlı ders</div><div class="alt">🇬🇧 Open English · 25 dk</div></div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Özgür Hoca'yı ara</div><div class="alt">🔔 hatırlatma var</div></div><div class="saat">16:00</div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Annemlere uğra</div><div class="alt">gün içinde</div></div></div>
+        <div class="eve">🏠 Eve geldim</div>
+      </div>
+      <div class="alt2"><div class="secili"><span>☀️</span>Bugün</div><div class="arti">＋</div><div><span>📅</span>Takvim</div></div>
+      <div class="etiket" data-n="1" style="top:258px;left:8px">Yuvarlağa dokun → yapıldı ✓</div>
+      <div class="etiket" data-n="2" style="bottom:62px;right:110px">Ortadaki ＋ ile yeni iş/not ekle</div>
+    </div></div></div>
+    <div class="tel-kap"><div class="tel-ad">Takvim</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="ust"><div><div class="tarih">TAKVİM</div><div class="selam">Aralık 2026</div></div><div class="cark">⚙️</div></div>
+        <div class="ay">
+          <div class="gb"><div>Pzt</div><div>Sal</div><div>Çar</div><div>Per</div><div>Cum</div><div>Cmt</div><div>Paz</div></div>
+          <div class="gb" id="ayGunleri"></div>
+        </div>
+        <div class="bolum">8 ARALIK SALI</div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Ünite çalış</div><div class="alt">🇬🇧 Open English · 20 dk</div></div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Dişçi</div><div class="alt">🔔 hatırlatma var</div></div><div class="saat">15:00</div></div>
+      </div>
+      <div class="alt2"><div><span>☀️</span>Bugün</div><div class="arti">＋</div><div class="secili"><span>📅</span>Takvim</div></div>
+      <div class="etiket" data-n="1" style="top:128px;right:8px">Güne dokun, altta o günü gör</div>
+      <div class="etiket" data-n="2" style="top:186px;left:8px">Nokta = o gün iş var</div>
+    </div></div></div>
+  </div>
+</section>
+
+<!-- ================= SEÇENEK 3 ================= -->
+<section class="secenek" id="s3">
+  <h2 class="baslik">3 · Büyük Düğmeler</h2>
+  <p class="ozet">Ana ekranda <b>4 büyük renkli düğme</b> var. Her birinin üstünde ne işe yaradığı yazıyor. Sıradaki işin hemen altında.</p>
+  <div class="telefonlar">
+    <div class="tel-kap"><div class="tel-ad">Ana ekran</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="ust"><div><div class="tarih">4 ARALIK CUMA</div><div class="selam">Merhaba Mehmetnur</div></div><div class="cark">⚙️</div></div>
+        <div class="ilerleme"><div class="cubuk"><i></i></div><small>Bugün 1 / 2</small><span class="seri">🔥 18</span></div>
+        <div class="karolar">
+          <div class="karo k1"><span>☀️</span><div><b>Bugün</b><small>Yapacaklarım</small></div></div>
+          <div class="karo k2"><span>＋</span><div><b>Ekle</b><small>Yeni iş veya not</small></div></div>
+          <div class="karo k3"><span>📅</span><div><b>Takvim</b><small>Günlere bak</small></div></div>
+          <div class="karo k4"><span>🇬🇧</span><div><b>Planım</b><small>Open English</small></div></div>
+        </div>
+        <div class="siradaki"><div class="bolum">SIRADAKİ İŞ</div>
+          <div class="is" style="box-shadow:none;padding:0;margin:0"><div class="yuvarlak"></div><div><div class="ad">Özgür Hoca'yı ara</div><div class="alt">🔔 16:00</div></div><div class="mini-btn">Yaptım</div></div>
+        </div>
+      </div>
+      <div class="etiket" data-n="1" style="top:150px;right:8px">Her düğmede ne işe yaradığı yazar</div>
+    </div></div></div>
+    <div class="tel-kap"><div class="tel-ad">"Bugün"e dokununca</div><div class="tel"><div class="ekran">
+      <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+      <div class="icerik">
+        <div class="form-ust"><span class="geri">←</span><b>Bugün yapacaklarım</b></div>
+        <div class="is bitti"><div class="yuvarlak tik">✓</div><div><div class="ad">Canlı ders</div><div class="alt">🇬🇧 Open English · 25 dk</div></div></div>
+        <div class="is"><div class="yuvarlak"></div><div><div class="ad">Özgür Hoca'yı ara</div><div class="alt">🔔 hatırlatma var</div></div><div class="saat">16:00</div></div>
+        <div class="is kalan"><div class="yuvarlak"></div><div><div class="ad">Haber metni</div><div class="alt">Dün kalmıştı</div></div><div class="mini-btn">Bugüne al</div></div>
+        <div class="eve">🏠 Eve geldim</div>
+      </div>
+      <div class="etiket" data-n="1" style="top:34px;left:8px">← Geri ile ana ekrana dön</div>
+    </div></div></div>
+  </div>
+</section>
+
+<!-- ================= ORTAK: EKLEME EKRANI ================= -->
+<div class="ortak" style="margin-top:30px;text-align:center"><h3>Üç seçenekte de “Ekle” ekranı böyle olacak 👇</h3><p style="color:var(--soluk)">Sırayla 3 soru soruyor. Sadece birincisini doldurman yeterli, gerisi isteğe bağlı.</p></div>
+<div class="telefonlar" style="margin-top:18px">
+  <div class="tel-kap"><div class="tel-ad">Ekle</div><div class="tel"><div class="ekran">
+    <div class="dur"><span>16:42</span><span>●●● 82%</span></div>
+    <div class="icerik">
+      <div class="form-ust"><span class="geri">✕</span><b>Yeni ekle</b></div>
+      <div class="alan"><label><i>1</i>Ne yapacaksın?</label><div class="kutu">Örn: Dişçiye git</div></div>
+      <div class="alan"><label><i>2</i>Hangi gün?</label><div class="cipler"><span class="cip sec">Bugün</span><span class="cip">Yarın</span><span class="cip">📅 Gün seç</span></div></div>
+      <div class="alan"><label><i>3</i>Kaçta hatırlatayım?</label><div class="cipler"><span class="cip">Hatırlatma yok</span><span class="cip sec">🕒 15:00</span></div></div>
+      <div class="alan"><label><i>4</i>Tekrar etsin mi?</label><div class="cipler"><span class="cip sec">Hayır</span><span class="cip">Her gün</span><span class="cip">Her hafta</span><span class="cip">Her ay</span></div></div>
+    </div>
+    <div class="kaydet">Kaydet</div>
+  </div></div></div>
+</div>
+<div class="ortak">
+  <h3>Hepsinde ortak olanlar</h3>
+  <ul>
+    <li><b>“Not” ve “plan” ayrımı kalkıyor.</b> Hepsine sadece “iş” diyoruz.</li>
+    <li>Open English işleri her gün kendiliğinden listede çıkar.</li>
+    <li>Yapmadığın iş ertesi gün sarı kutuda “Dün kalmıştı” diye görünür. <b>Bugüne al</b> ile taşırsın.</li>
+    <li>Ayarlar sağ üstteki ⚙️ çarkta. Bildirim izinleri, ara verme ve yedekleme orada.</li>
+    <li>Bir işe uzun basarsan: <b>Sil / Başka güne taşı / Düzenle</b>.</li>
+  </ul>
+</div>
+<script>
+document.querySelectorAll('.sekmeler button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.sekmeler button').forEach(x=>x.classList.toggle('acik',x===b));
+  document.querySelectorAll('.secenek').forEach(s=>s.classList.toggle('acik',s.id==='s'+b.dataset.s));
+});
+const ay=document.getElementById('ayGunleri');let s='';
+for(let i=0;i<35;i++){const g=i-1;const gun=g<1?30+g:g>31?g-31:g;const soluk=g<1||g>31;
+ s+=`<div class="gun${soluk?' soluk':''}${g===8?' bu':''}${!soluk&&g%7!==5?' not':''}">${gun}</div>`;}
+ay.innerHTML=s;
+document.querySelectorAll('.tel-kap').forEach(k=>{const e=[...k.querySelectorAll('.etiket')];if(!e.length)return;
+ const ol=document.createElement('ol');ol.className='aciklama';
+ e.forEach(x=>{const li=document.createElement('li');li.innerHTML='<span>'+x.dataset.n+'</span>';li.append(x.textContent);ol.append(li)});
+ k.append(ol);});
+</script>
+</body>
+</html>

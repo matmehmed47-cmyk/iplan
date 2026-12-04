@@ -6,7 +6,7 @@ name: Android APK
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'web/**', '!web/surum.json', '.github/workflows/android.yml']
+    paths: ['android/**', 'web/**', '!web/surum.json', '!web/tasarim/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:

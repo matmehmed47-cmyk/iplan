@@ -385,7 +385,8 @@
   function siradaki(liste) {
     const acik = liste.filter((x) => x.acik);
     const simdi = M.saatStr(Date.now());
-    return acik.find((x) => x.saat && x.saat >= simdi) || acik.find((x) => !x.saat) || acik[0] || null;
+    // Önce saati geçmiş ama yapılmamış iş, sonra saati gelecek olan, sonra saatsiz
+    return acik.find((x) => x.saat && x.saat < simdi) || acik.find((x) => x.saat && x.saat >= simdi) || acik.find((x) => !x.saat) || null;
   }
 
 
@@ -402,16 +403,20 @@
     const biten = liste.filter((x) => x.bitti).length;
     const durdu = M.araMi(v, d);
     const sira = siradaki(liste);
+    const kal = durdu ? [] : M.kalanlar(v);
     const kutu = h('div', { class: 'siradaki' });
     if (durdu && !sira) {
       kutu.append(h('div', { class: 'bos-mini' }, h('span', {}, v.ara.neden === 'hasta' ? '🤒' : '🏖️'), h('div', {}, h('b', {}, v.ara.neden === 'hasta' ? 'Bugün dinlen, iyileşmene bak' : 'Ara verdin, keyfini çıkar'), h('small', {}, 'Plan hatırlatmaları duruyor, serin bozulmaz.'))));
     } else if (sira) {
       const ad = sira.tur === 'is' ? M.isAdi(v, sira.o) : sira.n.baslik;
-      const alt = sira.tur === 'is' ? `${planSimge(sira.o)} ${(M.plan(v, sira.o.planId) || {}).ad || ''}` : (sira.saat ? `🔔 ${sira.saat}` : 'gün içinde');
+      const gecti = sira.saat && sira.saat < M.saatStr(Date.now());
+      const alt = (sira.tur === 'is' ? `${planSimge(sira.o)} ${(M.plan(v, sira.o.planId) || {}).ad || ''}${sira.saat ? ' · ⏰ ' + sira.saat : ''}` : (sira.saat ? `🔔 ${sira.saat}` : 'gün içinde')) + (gecti ? ' · saati geçti' : '');
       kutu.append(h('div', { class: 'bolum-ad' }, 'SIRADAKİ İŞ'),
         h('div', { class: 'sira-is' },
           h('div', { class: 'govde', onclick: () => (sira.tur === 'is' ? isMenu(sira.o, d) : notMenu(sira.n, d)) }, h('b', {}, ad), h('small', {}, alt)),
           h('button', { class: 'yaptim', type: 'button', onclick: () => karar(sira, 'yapildi') }, ikon('tik', 18, { kalin: 3 }), 'Yaptım')));
+    } else if (kal.length) {
+      kutu.append(h('div', { class: 'bos-mini', onclick: () => git('bugun'), style: { cursor: 'pointer' } }, h('span', {}, '📌'), h('div', {}, h('b', {}, `Önceki günlerden ${kal.length} iş kaldı`), h('small', {}, 'Bugün ekranında bekliyor. Dokun, bak →'))));
     } else if (liste.length) {
       kutu.append(h('div', { class: 'bos-mini' }, h('span', {}, '🎉'), h('div', {}, h('b', {}, 'Bugünkü her şey tamam!'), h('small', {}, 'Gurur duy. Yarın görüşürüz.'))));
     } else {
@@ -422,7 +427,7 @@
       h('button', { type: 'button', class: 'vb-yaz', onclick: () => git('verki') }, h('span', { class: 'vb-yuz' }, '🦉'), h('span', {}, 'Verki\'ye sor ya da söyle…')),
       h('button', { type: 'button', class: 'vb-mik', 'aria-label': 'Sesli söyle', onclick: () => { git('verki'); if (K.sesVar) verkiSesle(); } }, '🎤')));
 
-    const p = v.planlar.find((x) => x.aktif) || v.planlar[0];
+    const p = v.planlar.find((x) => x.aktif);
     const aktifler = v.planlar.filter((x) => x.aktif);
     const hp = M.haftaPuani(v, d);
     const eveAcik = v.eve && v.eve.tarih === d;
@@ -430,9 +435,9 @@
       h('div', { class: 'karo-ust' }, h('span', { class: 'karo-simge' }, simge), rozet ? h('span', { class: 'karo-rozet' }, rozet) : null),
       h('div', {}, h('b', {}, ad), h('small', {}, alt)));
     sayfa.append(h('div', { class: 'karolar' },
-      karo('k-bugun', '☀️', liste.length ? `${biten} / ${liste.length}` : null, 'Bugün', 'Yapacaklarım', () => git('bugun')),
+      karo('k-bugun', '☀️', liste.length ? `${biten} / ${liste.length}` : null, 'Bugün', kal.length ? `Yapacaklarım · +${kal.length} kalan` : 'Yapacaklarım', () => git('bugun')),
       karo('k-plan', p ? p.simge : '✍️', p ? `🔥 ${M.seri(v, d)}` : null, 'Planım',
-        aktifler.length > 1 ? `${aktifler.length} plan: ${aktifler.map((x) => x.simge).join(' ')}` : p ? p.ad : 'Plan kur', () => git('plan')),
+        aktifler.length > 1 ? `${aktifler.length} plan: ${aktifler.map((x) => x.simge).join(' ')}` : p ? p.ad : v.planlar.length ? 'Plan durdu' : 'Plan kur', () => git('plan')),
       karo('k-hafta', '📊', hp.gun ? `${hp.girdi} / ${hp.gun}` : null, 'Haftam', 'Neler yaptım', () => git('hafta')),
       karo(`k-eve${eveAcik ? ' basildi' : ''}`, '🏠', null, eveAcik ? 'Hoş geldin' : 'Eve geldim',
         eveAcik ? `${M.saatStr(v.eve.zaman + v.ayar.eveDk * 60000)}'de hatırlatırım` : `${v.ayar.eveDk} dk sonra ⏰`,
@@ -531,7 +536,7 @@
     const ne = a.neden === 'hasta' ? '🤒 Hastalık arası' : a.neden === 'tatil' ? '🏖️ Tatil arası' : '⏸️ Ara';
     const ne2 = a.bit ? `${kisaTarih(a.bit)} dahil` : 'sen açana kadar';
     return h('div', { class: 'serit mor' }, h('span', { class: 'metin' }, `${ne} · ${ne2}`),
-      h('button', { type: 'button', onclick: () => degistir(() => { v.ara = null; v.aradanDondu = { neden: a.neden, tarih: bugun() }; }, 'Programa döndün 🌱') }, 'Bitir'));
+      h('button', { type: 'button', onclick: () => degistir(() => { M.araBitir(v, bugun(), true); }, 'Programa döndün 🌱') }, 'Bitir'));
   }
 
   function araFormu() {
@@ -551,7 +556,7 @@
       h('div', { class: 'anahtar' }, h('span', { class: 'yazi' }, h('b', {}, 'Takvim notlarını da sustur'), h('span', {}, 'Kapalıysa randevu hatırlatmaları gelmeye devam eder')), dug),
       h('button', { class: 'dugme tam', type: 'button', style: { marginTop: '8px' }, onclick: () => {
         tabakaKapat();
-        degistir(() => { v.ara = { neden, bas: bugun(), bit: sure ? M.gunEkle(bugun(), sure - 1) : null, notSus: sus }; }, neden === 'hasta' ? 'Geçmiş olsun, dinlen 🤍' : 'Ara verildi');
+        degistir(() => { if (v.ara) { M.araBitir(v, bugun(), true); v.aradanDondu = null; } v.ara = { neden, bas: bugun(), bit: sure ? M.gunEkle(bugun(), sure - 1) : null, notSus: sus }; }, neden === 'hasta' ? 'Geçmiş olsun, dinlen 🤍' : 'Ara verildi');
       } }, 'Ara ver'),
     ]);
     yenile();
@@ -696,6 +701,14 @@
       if (!ad) { baslik.focus(); baslik.classList.add('hata'); yudum('Önce ne yapacağını yaz'); return; }
       const t = gunSecim === 'bugun' ? b : gunSecim === 'yarin' ? M.gunEkle(b, 1) : (tarihGirdi.value || b);
       const veri = { baslik: ad, tarih: t, saat: saatVar ? (saatGirdi.value || '09:00') : null, tekrar };
+      // Tekrarlı notun hepsi değişirken gün elle değiştirilmediyse başlangıç günü korunur (geçmiş günler kaybolmaz)
+      if (!yeni && kapsam === 'hepsi' && n.tekrar !== 'yok' && t === ilkTarih) veri.tarih = n.tarih;
+      // Tek seferlik iş için geçmiş saat: bildirim gelemez, kullanıcıya sor
+      if (tekrar === 'yok' && veri.saat && M.saatMs(t, veri.saat) <= Date.now()) {
+        saatNot.replaceChildren(h('span', { style: { color: 'var(--kirmizi, #d33)', fontWeight: 700 } }, 'Bu saat geçti, bildirim gelemez. Saati değiştir ya da yarına al. '),
+          h('button', { type: 'button', class: 'secim acik', style: { marginTop: '6px' }, onclick: () => { gunSecim = 'yarin'; yenile(); } }, 'Yarına al'));
+        saatGirdi.classList.add('hata'); return;
+      }
       tabakaKapat();
       degistir(() => {
         if (yeni) v.notlar.push({ id: M.kimlik('n'), ...veri, aciklama: '', istisna: [], hatirlat: true });
@@ -703,7 +716,7 @@
           n.istisna = [...(n.istisna || []), tarih];
           v.notlar.push({ id: M.kimlik('n'), ...veri, aciklama: n.aciklama || '', tekrar: 'yok', istisna: [], hatirlat: true });
         } else Object.assign(n, veri);
-      }, yeni ? `Eklendi ✓ ${gunAdi(t)}${veri.saat ? ` ${veri.saat}'de hatırlatacağım ⏰` : ''}` : 'Güncellendi');
+      }, yeni ? `Eklendi ✓ ${gunAdi(t)}${veri.saat ? ` ${veri.saat}'de hatırlatacağım ⏰` : t === b && M.saatMs(b, v.ayar.ogle) <= Date.now() ? ' · bugünün hatırlatması geçti, listede duruyor' : ''}` : 'Güncellendi');
       secGun = t;
     };
     const tekrarliDuzenleme = !yeni && n.tekrar !== 'yok';
@@ -852,7 +865,7 @@
       soru(3, 'Ne kadar sürsün?', sureKutu),
       h('button', { class: 'dugme tam buyuk-dugme', type: 'button', onclick: kaydetPlan }, yeni ? 'Planı kur' : 'Kaydet'),
       !yeni ? h('div', { class: 'dugme-sira' },
-        h('button', { class: 'dugme sade', type: 'button', onclick: () => { tabakaKapat(); degistir(() => { p.aktif = !p.aktif; if (p.aktif) p.baslangic = bugun() > p.baslangic ? p.baslangic : bugun(); }, p.aktif ? 'Plan durduruldu' : 'Plan yeniden başladı'); } }, p.aktif ? '⏸️ Durdur' : '▶️ Başlat'),
+        h('button', { class: 'dugme sade', type: 'button', onclick: () => { tabakaKapat(); degistir(() => { if (p.aktif) M.planDurdur(v, p, bugun()); else M.planBaslat(v, p, bugun()); }, p.aktif ? 'Plan durduruldu' : 'Plan yeniden başladı'); } }, p.aktif ? '⏸️ Durdur' : '▶️ Başlat'),
         h('button', { class: 'dugme tehlike', type: 'button', onclick: () => planSil(p) }, 'Sil')) : null,
     ]);
   }
@@ -1073,8 +1086,8 @@
           for (const k of Object.keys(v.ornekler)) if (v.ornekler[k].planId === p.id) delete v.ornekler[k];
           return ['🗑️', `${p.ad} planı silindi`];
         }
-        if (e.islem === 'durdur') { p.aktif = false; return ['⏸️', `${p.ad} durduruldu`]; }
-        if (e.islem === 'baslat') { p.aktif = true; if (bugun() < p.baslangic) p.baslangic = bugun(); return ['▶️', `${p.ad} yeniden başladı`]; }
+        if (e.islem === 'durdur') { M.planDurdur(v, p, bugun()); return ['⏸️', `${p.ad} durduruldu`]; }
+        if (e.islem === 'baslat') { M.planBaslat(v, p, bugun()); return ['▶️', `${p.ad} yeniden başladı`]; }
         if (e.islem === 'bugunBaslat') { const n = M.bugunBaslat(v, p.id, bugun()); return n ? ['☀️', `${p.ad}: ${n} iş bugüne eklendi`] : null; }
         if (e.islem === 'adDegistir' || e.bitis) {
           if (e.ad && e.islem === 'adDegistir') p.ad = e.ad.slice(0, 40);
@@ -1111,10 +1124,11 @@
         return ['📋', `${p.ad}: ${g.ad} · ${gunYazi(g.gunler)} · ${g.dk} dk${g.saat ? ' · ⏰' + g.saat : ''}`];
       }
       case 'ara': {
-        if (e.islem === 'bitir') { if (!v.ara) return null; const a = v.ara; v.ara = null; v.aradanDondu = { neden: a.neden, tarih: bugun() }; return ['▶️', 'Ara bitti, programa dönüldü']; }
+        if (e.islem === 'bitir') { if (!v.ara) return null; M.araBitir(v, bugun(), true); return ['▶️', 'Ara bitti, programa dönüldü']; }
         const bas = TARIH_RE.test(e.bas) ? e.bas : bugun();
         const bit = TARIH_RE.test(e.bit) && e.bit >= bas ? e.bit : null;
         const neden = ['hasta', 'tatil'].includes(e.neden) ? e.neden : 'diger';
+        if (v.ara) { M.araBitir(v, bugun(), true); v.aradanDondu = null; }
         v.ara = { neden, bas, bit, notSus: false };
         return ['⏸️', `${neden === 'hasta' ? 'Hastalık arası' : neden === 'tatil' ? 'Tatil arası' : 'Ara'} · ${gunAdi(bas)}${bit ? ' – ' + gunAdi(bit) : ''}`];
       }
@@ -1131,7 +1145,7 @@
     }
   }
   // Verki'nin değiştirdiği kayıtlar: yalnız bunlar geri alınır, araya giren elle değişikliklere dokunulmaz.
-  const FARK_LISTE = ['notlar', 'planlar'], FARK_NESNE = ['ornekler', 'notBitti'], FARK_ALAN = ['ayar', 'ara', 'eve', 'aradanDondu'];
+  const FARK_LISTE = ['notlar', 'planlar'], FARK_NESNE = ['ornekler', 'notBitti'], FARK_ALAN = ['ayar', 'ara', 'aralar', 'eve', 'aradanDondu'];
   const js = (x) => (x === undefined ? undefined : JSON.stringify(x));
   function verkiFark(once, sonra) {
     const f = {};

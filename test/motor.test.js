@@ -87,9 +87,40 @@ test('hatırlatmalar: 12:30 ve 21:00, yapılınca akşam düşer, eve geldim ön
   assert.equal(a.length, 0);
   const v2 = kur();
   v2.eve = { tarih: PZT, zaman: new Date(2026, 11, 7, 18, 10).getTime() };
-  a = M.alarmlar(v2, new Date(2026, 11, 7, 18, 10).getTime()).filter((x) => x.tur === 'aksam');
-  assert.equal(M.saatStr(a[0].zaman), '18:40');
-  assert.ok(a.some((x) => x.tur === 'aksam' && x.baslik.includes('Hoş geldin')));
+  a = M.alarmlar(v2, new Date(2026, 11, 7, 18, 10).getTime()).filter((x) => x.zaman < new Date(2026, 11, 8).getTime());
+  assert.deepEqual(a.map((x) => [x.tur, M.saatStr(x.zaman)]), [['eve', '18:40']]); // akşam bildirimi yerine
+  assert.ok(a[0].baslik.includes('Hoş geldin'));
+  // iş kalmasa da eve geldim bildirimi gelir
+  M.isaretle(v2, `oe|canli|${PZT}`, 'yapildi', PZT);
+  a = M.alarmlar(v2, new Date(2026, 11, 7, 18, 10).getTime()).filter((x) => x.tur === 'eve');
+  assert.equal(a.length, 1); assert.ok(a[0].metin.includes('kalmadı'));
+  // 21:00'den sonra da gelir
+  const v3 = kur(); v3.eve = { tarih: PZT, zaman: new Date(2026, 11, 7, 21, 30).getTime() };
+  a = M.alarmlar(v3, new Date(2026, 11, 7, 21, 30).getTime()).filter((x) => x.tur === 'eve');
+  assert.equal(M.saatStr(a[0].zaman), '22:00');
+});
+
+test('durdur-başlat ve bitmiş ara seriyi bozmaz; kaçırılan gün plan serisini bozar', () => {
+  const v = M.yeniVeri('2026-11-30'); v.olusturma = '2026-11-30';
+  const p = M.planEkle(v, { ad: 'Spor', gorevler: [{ ad: 'Koşu', dk: 20, gunler: [0, 1, 2, 3, 4, 5, 6] }] }, '2026-11-30');
+  const yap = (d) => M.isaretle(v, `${p.id}|${p.gorevler[0].id}|${d}`, 'yapildi', d);
+  yap('2026-11-30'); yap('2026-12-01');
+  M.planDurdur(v, p, '2026-12-02');
+  M.gunDonumu(v, '2026-12-05');
+  M.planBaslat(v, p, '2026-12-05');
+  yap('2026-12-05');
+  assert.equal(M.seri(v, '2026-12-05'), 3);
+  assert.equal(M.planSeri(v, p, '2026-12-05'), 3);
+  // ara: 6-7 Aralık hasta, 8'de elle bitirildi → o günler nötr kalır
+  v.ara = { neden: 'hasta', bas: '2026-12-06', bit: null };
+  M.gunDonumu(v, '2026-12-08');
+  M.araBitir(v, '2026-12-08', true);
+  yap('2026-12-08');
+  assert.equal(v.ara, null); assert.equal(v.aralar.length, 1);
+  assert.equal(M.seri(v, '2026-12-08'), 4);
+  // kaçırılan gün (9 Aralık) plan serisini de bozar
+  M.gunDonumu(v, '2026-12-10'); yap('2026-12-10');
+  assert.equal(M.planSeri(v, p, '2026-12-10'), 1);
 });
 
 test('notlar: tekrar kuralları ve saatli hatırlatma', () => {

@@ -46,7 +46,7 @@
   });
   /** İki parçalı işler ayrı ayrı: birini yapıp diğerini aktarabilesin. */
   M.OE_BOLUNMUS = [
-    { id: 'unite', ad: 'Ünite dersi', dk: 15, gunler: [1, 5], aciklama: 'Sıradaki dersi bitir.' },
+    { id: 'unite', ad: 'Ünite dersi', dk: 15, gunler: [1, 3, 5], aciklama: 'Sıradaki dersi bitir.' },
     { id: 'tekrar', ad: 'Sesli tekrar', dk: 5, gunler: [1, 5], aciklama: 'Ünite dersindeki cümleleri 3-5 dakika sesli söyle.' },
     { id: 'okuma', ad: 'Haber metni', dk: 10, gunler: [3], aciklama: 'Seviyene uygun bir haber metni oku, soruları çöz.' },
     { id: 'jenny', ad: 'Jenny ile sohbet', dk: 5, gunler: [3], aciklama: '2-3 dakika Jenny ile haber metnindeki kelimelerle sohbet et.' },
@@ -65,6 +65,18 @@
     }
     M.planGuncelle(v, 'oe', { ...p, gorevler: yeni }, bugun);
     if (v.ayar && v.ayar.gunlukSinir === 2) v.ayar.gunlukSinir = 3; // işler bölündü, gün daha çabuk dolmasın
+    return true;
+  };
+
+  /** 5 Aralık 2026: ünite dersi haftada 2 günden 3 güne (Perşembe eklendi). Bir kez uygulanır, geçmiş korunur. */
+  M.uniteGunEkle = (v, bugun) => {
+    v.gocler = v.gocler || {};
+    if (v.gocler.unitePersembe) return false;
+    v.gocler.unitePersembe = true;
+    const p = M.plan(v, 'oe');
+    const u = p && p.gorevler.find((g) => g.id === 'unite');
+    if (!u || u.gunler.includes(3) || u.gunler.join() !== '1,5') return false; // kendisi değiştirdiyse dokunma
+    M.planGuncelle(v, 'oe', { ...p, gorevler: p.gorevler.map((g) => (g.id === 'unite' ? { ...g, gunler: [1, 3, 5] } : g)) }, bugun);
     return true;
   };
 
@@ -92,7 +104,8 @@
     for (const p of v.planlar) {
       if (!p.aktif || d < p.baslangic) continue;
       for (const g of p.gorevler) {
-        if (!g.gunler.includes(gun)) continue;
+        if (g.baslangic && d < g.baslangic) continue; // sonradan eklenen görev geçmişe yazılmaz
+        if (!(g.degisim && d < g.degisim.tarih ? g.degisim.eski : g.gunler).includes(gun)) continue; // gün değiştiyse geçmiş eski düzenle kalır
         const o = M.ornek(v, ornekId(p.id, g.id, d));
         if (o.tarih === d) liste.push(o);
       }
@@ -337,9 +350,22 @@
       if (d < p.baslangic) continue;
       for (const o of M.gunIsleri(v, d)) if (!v.ornekler[o.id]) { const k = sakla(v, o); k.ad = M.isAdi(v, o); }
     }
+    const eski = Object.fromEntries(p.gorevler.map((g) => [g.id, g]));
+    const yeniPlanMi = bugun <= p.baslangic;
     Object.assign(p, { ad: yeni.ad, simge: yeni.simge, renk: yeni.renk,
-      gorevler: yeni.gorevler.map((g) => ({ id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(),
-        aciklama: g.aciklama || '', kisalmaz: !!g.kisalmaz, aylikSinir: g.aylikSinir ? +g.aylikSinir : undefined })) });
+      gorevler: yeni.gorevler.map((g) => {
+        const k = { id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(),
+          aciklama: g.aciklama || '', kisalmaz: !!g.kisalmaz, aylikSinir: g.aylikSinir ? +g.aylikSinir : undefined };
+        const o = eski[k.id];
+        if (yeniPlanMi) return k;
+        if (!o) k.baslangic = bugun;
+        else {
+          if (o.baslangic) k.baslangic = o.baslangic;
+          if (o.gunler.join() !== k.gunler.join()) k.degisim = { tarih: bugun, eski: [...o.gunler] };
+          else if (o.degisim) k.degisim = o.degisim;
+        }
+        return k;
+      }) });
     return p;
   };
 

@@ -1277,6 +1277,7 @@
     const tema = params.get('tema'); if (tema) document.documentElement.dataset.tema = tema;
     if (params.has('demo')) demoVeri();
     M.oeBol(v, bugun());
+    M.uniteGunEkle(v, bugun());
     sohbetiTemizle(); // her açılışta Verki temiz başlar
     tazele();
     surumDenetle();

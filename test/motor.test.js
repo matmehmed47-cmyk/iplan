@@ -25,7 +25,7 @@ test('işaretleme, kota ve aylık sayaç', () => {
   M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
   M.isaretle(v, 'oe|unite|2026-12-08', 'kisa', '2026-12-08');
   const k = M.haftaKota(v, v.planlar[0], '2026-12-08');
-  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 4, 0.5], ['tekrar', 2, 0], ['okuma', 1, 0], ['jenny', 1, 0]]);
+  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 3, 0.5], ['tekrar', 2, 0], ['okuma', 1, 0], ['jenny', 1, 0]]); // Pazar hedefe girmez
   assert.equal(M.aylikSayac(v, v.planlar[0], v.planlar[0].gorevler[0], PZT).kullanilan, 1);
   // canlı ders kısa yapılamaz → yapıldı sayılır
   M.isaretle(v, 'oe|canli|2026-12-09', 'kisa', '2026-12-09');
@@ -205,4 +205,21 @@ test('el ile plan: saatli iş tam saatinde, bitiş tarihi, bugün başlat, plan 
   M.isaretle(v, `${p.id}|${p.gorevler[0].id}|${PZT}`, 'yapildi', PZT);
   M.isaretle(v, `${p.id}|${p.gorevler[0].id}|2026-12-08`, 'yapildi', '2026-12-08');
   assert.equal(M.planSeri(v, p, '2026-12-10'), 2);
+});
+
+test('aylık not ayın son gününe kayar; Pazar işi borç olmaz; bitmiş iş eski adını korur', () => {
+  const n = { id: 'k', baslik: 'Kira', tarih: '2027-01-31', tekrar: 'ay', istisna: [] };
+  assert.ok(M.notGunuMu(n, '2027-02-28'));
+  assert.ok(M.notGunuMu(n, '2027-04-30'));
+  assert.ok(!M.notGunuMu(n, '2027-04-29'));
+  assert.ok(M.notGunuMu(n, '2027-03-31'));
+  const v = kur();
+  v.sonKontrol = '2026-12-12';
+  M.gunDonumu(v, '2026-12-14'); // Pazar (13) geçti
+  assert.ok(!M.kalanlar(v).some((o) => o.asil === '2026-12-13'));
+  M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
+  const t = JSON.parse(JSON.stringify(v.planlar[0])); t.gorevler[0].ad = 'Yeni ad';
+  M.planGuncelle(v, 'oe', t, '2026-12-14');
+  assert.equal(M.isAdi(v, M.ornek(v, `oe|canli|${PZT}`)), v.ornekler[`oe|canli|${PZT}`].ad);
+  assert.notEqual(M.isAdi(v, M.ornek(v, `oe|canli|${PZT}`)), 'Yeni ad');
 });

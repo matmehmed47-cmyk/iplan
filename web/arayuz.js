@@ -63,7 +63,7 @@
     y.querySelector('span').textContent = mesaj;
     const b = y.querySelector('button');
     b.classList.toggle('gizli', !geriAl);
-    b.onclick = () => { y.classList.remove('acik'); if (geriAl) geriAl(); };
+    b.onclick = () => { y.classList.remove('acik'); if (geriAl) { tabakaKapat(true); geriAl(); } };
     y.classList.add('acik');
     clearTimeout(yudumZaman);
     yudumZaman = setTimeout(() => y.classList.remove('acik'), geriAl ? 5000 : 2600);
@@ -101,7 +101,7 @@
       el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 2); if (ek.canli && degisti) degisti(deger_()); });
     }
     sa.addEventListener('input', () => { if (sa.value.length === 2 || parseInt(sa.value, 10) > 2) { if (sayi(sa, 99) > 23) kap.classList.add('hata'); else dk.focus(); } });
-    sa.addEventListener('blur', () => { if (sa.value) sa.value = iki(sayi(sa, 23)); });
+    sa.addEventListener('blur', () => { if (sa.value) { if (parseInt(sa.value, 10) > 23) yudum('Saat 0 ile 23 arası olmalı, 23 yaptım'); sa.value = iki(sayi(sa, 23)); } });
     dk.addEventListener('blur', () => { if (dk.value) dk.value = iki(sayi(dk, 59)); setTimeout(() => { if (!kap.contains(document.activeElement)) duzenle(); }, 0); });
     dk.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !dk.value) sa.focus(); if (e.key === 'Enter') dk.blur(); });
     return kap;
@@ -111,7 +111,6 @@
   let acikTabaka = null;
   function tabaka(icerik) {
     tabakaKapat(true);
-    document.getElementById('yudum').classList.remove('acik');
     const perde = h('div', { class: 'perde', onclick: () => tabakaKapat() });
     const t = h('div', { class: 'tabaka', role: 'dialog' }, h('div', { class: 'ic' }, h('div', { class: 'tutamak' }), icerik));
     document.body.append(perde, t);
@@ -303,7 +302,7 @@
     const z = s < 5 ? 'İyi geceler' : s < 12 ? 'Günaydın' : s < 18 ? 'İyi günler' : 'İyi akşamlar';
     return v.ad ? `${z}, ${v.ad}` : z;
   }
-  function git(e) { ekran = e; if (e === 'hafta') haftaKay = 0; window.scrollTo(0, 0); ciz(); }
+  function git(e) { ekran = e; if (e === 'hafta') haftaKay = 0; if (e === 'takvim') { ayKay = 0; secGun = bugun(); } window.scrollTo(0, 0); ciz(); }
 
   /** Her ekranın başlığı: solda (gerekirse) geri oku, sağda ayarlar çarkı. */
   function ustBaslik(ustYazi, baslik, { geri = false, cark = true } = {}) {
@@ -335,7 +334,10 @@
       return { tur: 'not', n, d, durum: dr, anahtar: `${n.id}|${d}`, bitti: dr === 'yapildi', acik: dr === 'bekliyor', saat: n.saat };
     });
     const saatli = [...notlar, ...isler].filter((x) => x.saat).sort((a, b) => a.saat.localeCompare(b.saat));
-    return [...saatli, ...isler.filter((x) => !x.saat), ...notlar.filter((x) => !x.saat)].sort((a, b) => b.acik - a.acik);
+    // Geçmiş günde yapılmayıp Bekleyenler'e düşen işler o günde soluk "Kaçırıldı" olarak görünür
+    const kacan = d < bugun() && !durdu ? M.kalanlar(v).filter((o) => o.asil === d)
+      .map((o) => ({ tur: 'is', o, d, durum: 'kacirildi', anahtar: 'k' + o.id, bitti: false, acik: false, saat: null })) : [];
+    return [...[...saatli, ...isler.filter((x) => !x.saat), ...notlar.filter((x) => !x.saat)].sort((a, b) => b.acik - a.acik), ...kacan];
   }
   /**
    * Bir iş kartı. Bugün ya da geçmiş günde karar verilmemişse altında 3 düğme:
@@ -354,7 +356,11 @@
         h('div', { class: 'govde' }, h('div', { class: 'ad' }, ad), h('div', { class: 'bilgi' }, ...bilgi)),
         x.saat ? h('span', { class: 'saat-sag' }, x.saat) : null,
         h('span', { class: 'daha' }, ikon('daha', 20))));
-    if (x.durum === 'bekliyor' && x.d <= bugun()) {
+    const gecmisIs = x.tur === 'is' && x.d < bugun();
+    if (x.durum === 'kacirildi' || (x.durum === 'bekliyor' && gecmisIs)) {
+      kart.classList.add('d-kacirildi');
+      kart.append(h('div', { class: 'sonuc' }, h('span', {}, x.durum === 'kacirildi' ? '⏭ Kaçırıldı → Bekleyenlerde' : '⏭ Kaçırıldı')));
+    } else if (x.durum === 'bekliyor' && x.d <= bugun()) {
       kart.append(h('div', { class: 'uclu' },
         h('button', { type: 'button', class: 'u-yap', onclick: () => karar(x, 'yapildi') }, '✓ Yaptım'),
         h('button', { type: 'button', class: 'u-aktar', onclick: () => aktarSec(x) }, '→ Aktar'),
@@ -475,11 +481,16 @@
 
     const kal = durdu ? [] : M.kalanlar(v);
     kal.forEach((o) => sayfa.append(h('div', { class: 'is kalan', '--renk': planRenk(o) },
-      h('div', { class: 'govde', onclick: () => isMenu(o, null) }, h('div', { class: 'ad' }, `${planSimge(o)} ${M.isAdi(v, o)}`), h('div', { class: 'bilgi' }, `${gunAdi(o.asil)} kalmıştı`)),
+      h('div', { class: 'govde', onclick: () => isMenu(o, null) }, h('div', { class: 'ad' }, `${planSimge(o)} ${M.isAdi(v, o)}`), h('div', { class: 'bilgi' }, o.birikti > 1 ? `${o.birikti} gündür yapılmadı · en son ${gunAdi(o.asil)}` : `${gunAdi(o.asil)} kalmıştı`)),
       h('button', { class: 'mini', type: 'button', onclick: () => tasiIste(o, d) }, 'Bugüne al'))));
 
     if (durdu) sayfa.append(h('div', { class: 'kart bos' }, h('div', { class: 'buyuk' }, v.ara.neden === 'hasta' ? '🤒' : '🏖️'), h('h3', {}, v.ara.neden === 'hasta' ? 'Bugün dinlen, iyileşmene bak' : 'Ara verdin, keyfini çıkar'), h('p', {}, 'Plan hatırlatmaları duruyor. Serin bozulmaz.')));
     liste.forEach((x) => sayfa.append(satir(x)));
+    // Bugünden başka güne aktarılanlar: soluk kart, sayılmaz, geri alınabilir
+    Object.values(v.ornekler).filter((o) => o.asil === d && o.tarih && o.tarih > d && o.durum === 'bekliyor').forEach((o) =>
+      sayfa.append(h('div', { class: 'is2 d-kacirildi', '--renk': planRenk(o) },
+        h('div', { class: 'is2-ust' }, h('div', { class: 'govde' }, h('div', { class: 'ad' }, M.isAdi(v, o)), h('div', { class: 'bilgi' }, `→ ${gunAdi(o.tarih)} günü aktarıldı`))),
+        h('div', { class: 'sonuc' }, h('span', {}, '➡️ Aktarıldı'), h('button', { type: 'button', class: 'geri-al', onclick: () => degistir(() => { M.tasi(v, o.id, d); }, 'Bugüne geri alındı') }, 'Geri al')))));
     if (!liste.length && !durdu && !kal.length) {
       sayfa.append(h('div', { class: 'kart bos' }, h('div', { class: 'buyuk' }, '🌙'), h('h3', {}, 'Bugün iş yok'),
         h('p', {}, 'Eklemek için alttaki ＋ düğmesine bas.')));
@@ -640,6 +651,15 @@
   // =====================================================================
   // TAKVİM
   // =====================================================================
+  /** Ay değişince seçili gün de o aya geçer (bugünün ayıysa bugün). */
+  function ayGit(adim) {
+    ayKay += adim;
+    const t = M.tarihOku(bugun()); t.setDate(1); t.setMonth(t.getMonth() + ayKay);
+    secGun = ayKay === 0 ? bugun() : M.tarihStr(t);
+    ciz();
+  }
+  /** Bir tarihin bugünkü aya göre kaç ay ötede olduğu. */
+  const ayFarki = (d) => { const a = M.tarihOku(bugun()), x = M.tarihOku(d); return (x.getFullYear() - a.getFullYear()) * 12 + x.getMonth() - a.getMonth(); };
   function takvimCiz(kok) {
     const b = bugun();
     const ilk = M.tarihOku(b); ilk.setDate(1); ilk.setMonth(ilk.getMonth() + ayKay);
@@ -649,18 +669,19 @@
     sayfa.append(ustBaslik('Takvim', `${M.AYLAR[ilk.getMonth()]} ${ilk.getFullYear()}`));
     const kart = h('div', { class: 'kart' });
     kart.append(h('div', { class: 'ay-ust' },
-      h('button', { type: 'button', 'aria-label': 'Önceki ay', onclick: () => { ayKay--; ciz(); } }, ikon('sol', 20)),
-      h('b', {}, M.AYLAR[ilk.getMonth()]),
-      h('button', { type: 'button', 'aria-label': 'Sonraki ay', onclick: () => { ayKay++; ciz(); } }, ikon('sag', 20))));
+      h('button', { type: 'button', 'aria-label': 'Önceki ay', onclick: () => ayGit(-1) }, ikon('sol', 20)),
+      h('b', {}, M.AYLAR[ilk.getMonth()], ayKay !== 0 || secGun !== b ? h('button', { type: 'button', class: 'bugun-don', onclick: () => { ayKay = 0; secGun = b; ciz(); } }, 'Bugün') : null),
+      h('button', { type: 'button', 'aria-label': 'Sonraki ay', onclick: () => ayGit(1) }, ikon('sag', 20))));
     const ay = h('div', { class: 'ay' }, ...M.KISA.map((k) => h('div', { class: 'bas' }, k)));
     const basGun = M.haftaBasi(ayBas);
     for (let i = 0; i < 42; i++) {
       const d = M.gunEkle(basGun, i);
       if (i >= 35 && d.slice(0, 7) !== ayBas.slice(0, 7)) break;
-      const isler = M.gunIsleri(v, d).filter((o) => o.durum !== 'birakildi' && o.durum !== 'ara');
-      const notlar = M.gunNotlari(v, d);
-      const noktalar = h('span', { class: 'noktalar' }, ...[...new Set(isler.map(planRenk))].slice(0, 3).map((r) => h('i', { '--renk': r })), notlar.length ? h('i', { '--renk': '#e39a0c' }) : null);
-      ay.append(h('button', { type: 'button', class: `g${d.slice(0, 7) !== ayBas.slice(0, 7) ? ' disarida' : ''}${d === b ? ' bugun' : ''}${d === secGun ? ' secili' : ''}`, onclick: () => { secGun = d; ciz(); } },
+      const gl = gunListesi(d);
+      const isler = gl.filter((x) => x.tur === 'is'), notVar = gl.some((x) => x.tur === 'not');
+      const eksik = d < b && gl.some((x) => x.durum === 'kacirildi' || (x.durum === 'bekliyor' && x.tur === 'is'));
+      const noktalar = h('span', { class: 'noktalar' }, ...[...new Set(isler.map((x) => planRenk(x.o)))].slice(0, 3).map((r) => h('i', { '--renk': r })), notVar ? h('i', { '--renk': '#e39a0c' }) : null);
+      ay.append(h('button', { type: 'button', class: `g${d.slice(0, 7) !== ayBas.slice(0, 7) ? ' disarida' : ''}${d === b ? ' bugun' : ''}${d === secGun ? ' secili' : ''}${eksik ? ' eksik' : ''}`, onclick: () => { secGun = d; ciz(); } },
         M.tarihOku(d).getDate(), noktalar));
     }
     kart.append(ay);
@@ -679,7 +700,7 @@
   function ekleFormu(n, tarih) {
     const yeni = !n;
     const b = bugun();
-    const ilkTarih = n ? (n.tekrar === 'yok' ? n.tarih : (tarih || n.tarih)) : (tarih || b);
+    const ilkTarih = n ? (n.tekrar === 'yok' ? n.tarih : (tarih || n.tarih)) : (tarih && tarih >= b ? tarih : b);
     let gunSecim = ilkTarih === b ? 'bugun' : ilkTarih === M.gunEkle(b, 1) ? 'yarin' : 'sec';
     const sonraki = () => { const t = new Date(); t.setHours(t.getHours() + 1, 0, 0, 0); return t.getDate() === new Date().getDate() ? M.saatStr(t.getTime()) : '09:00'; };
     let saatVar = n ? !!n.saat : true;
@@ -726,7 +747,7 @@
           v.notlar.push({ id: M.kimlik('n'), ...veri, aciklama: n.aciklama || '', tekrar: 'yok', istisna: [], hatirlat: true });
         } else Object.assign(n, veri);
       }, yeni ? `Eklendi ✓ ${gunAdi(t)}${veri.saat ? ` ${veri.saat}'de hatırlatacağım ⏰` : t === b && M.saatMs(b, v.ayar.ogle) <= Date.now() ? ' · bugünün hatırlatması geçti, listede duruyor' : ''}` : 'Güncellendi');
-      secGun = t;
+      secGun = veri.tarih; ayKay = ayFarki(veri.tarih);
     };
     const tekrarliDuzenleme = !yeni && n.tekrar !== 'yok';
     tabaka([
@@ -934,10 +955,15 @@
       h('div', { class: 'kart' },
         h('div', { class: 'satir' }, h('span', { class: 'ikon' }, '📱'), h('span', { class: 'yazi' }, h('b', {}, 'iPlan'), h('span', {}, K.telefon ? `Sürüm 1.${kod}${K.arayuzSurumu() ? ' · ' + K.arayuzSurumu().slice(0, 6) : ''}${yapi.oe ? ' · Open English' : ''}` : 'Tarayıcı önizlemesi')),
           yeniSurum ? h('button', { class: 'dugme', type: 'button', style: { minHeight: '40px', padding: '0 14px' }, onclick: indir }, 'Güncelle') : h('span', { class: 'durum iyi' }, 'Güncel')),
-        h('p', { class: 'soluk kucuk', style: { marginTop: '8px' } }, 'Verilerin sadece bu telefonda durur. Kimseyle paylaşılmaz.')));
+        h('div', { class: 'satir', style: { cursor: 'pointer' }, onclick: sorunBildir }, h('span', { class: 'ikon' }, '💬'), h('span', { class: 'yazi' }, h('b', {}, 'Sorun bildir'), h('span', {}, 'WhatsApp\'ta hazır mesaj açılır, kime göndereceğini sen seçersin'))),
+        h('p', { class: 'soluk kucuk', style: { marginTop: '8px' } }, 'Verilerin bu telefonda durur. Yalnız Verki\'ye sorduğunda, cevap için planlarının özeti yapay zekâ servisine gider.')));
     kok.append(sayfa);
   }
 
+  function sorunBildir() {
+    const metin = `iPlan sorunu: (buraya ne olduğunu yaz)\n\n— Sürüm 1.${K.surumKodu()}${K.arayuzSurumu() ? ' · ekran ' + K.arayuzSurumu().slice(0, 6) : ''}${yapi.oe ? ' · OE' : ''} · ${bugun()}`;
+    K.disAc('https://wa.me/?text=' + encodeURIComponent(metin));
+  }
   function yedekAl() {
     K.paylas(`iplan-yedek-${bugun()}.json`, JSON.stringify(v, null, 1));
     degistir(() => { v.sonYedek = bugun(); }, 'Yedek hazır. Kendine WhatsApp\'tan ya da Drive\'a gönder.', false);
@@ -983,7 +1009,7 @@
       const g = M.gunEkle(d, i);
       const isler = gunListesi(g).map((x) => ({
         id: x.anahtar, ad: x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik, tur: x.tur === 'is' ? 'plan işi' : 'hatırlatma',
-        saat: x.saat || undefined, durum: x.durum, tekrar: x.tur === 'not' && x.n.tekrar !== 'yok' ? x.n.tekrar : undefined,
+        saat: x.saat || undefined, durum: x.durum, // tekrar bilgisi hatirlatmalar'da bir kez durur
       }));
       if (isler.length || i === 0) gunler.push({ tarih: g, gun: M.GUNLER[M.haftaGunu(g)], ...(i === 0 ? { bugun: true } : {}), isler });
     }
@@ -1000,12 +1026,11 @@
       ekran,
       seri: M.seri(v, d), buHafta: { yapilanGun: hp.girdi, isGunu: hp.gun },
       ara: v.ara ? { neden: v.ara.neden, bitis: v.ara.bit } : null,
-      durumlar: 'bekliyor=yapılmadı henüz, yapildi=yaptı, kisa=kısa yaptı, yapilmadi=yapmadım dedi',
-      aciklama: 'gunler: son 3 gün ve önümüzdeki 2 hafta; hatirlatmalar: tekrarlı ve daha ileri tarihli hatırlatmaların ana kaydı (id ile düzenlenir/silinir)',
     };
   }
 
-  const hitap = () => (yapi.oe ? 'Hocam' : (v.ad || '').trim());
+  // Hitap kurulumda yazılan addan; Open English sürümünde ad boşsa ya da Hoca'nın kendisiyse "Hocam"
+  const hitap = () => { const ad = (v.ad || '').trim(); return yapi.oe && (!ad || /mehmetnur/i.test(ad)) ? 'Hocam' : ad; };
   /** Verki'nin önerdiği eylemdeki işi bulur. */
   function verkiBul(id) {
     for (let i = -14; i <= 40; i++) {
@@ -1195,6 +1220,7 @@
     metin = String(metin || '').trim();
     if (!metin || verkiBekliyor) return;
     if (sesDinliyor) { sesDinliyor = false; K.sesDurdur(); }
+    sesYokSay = true;
     duzeltSira++;
     if (!v.cihaz) v.cihaz = Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
     v.verki = [...(v.verki || []), { rol: 'kullanici', metin }].slice(-40);
@@ -1254,12 +1280,13 @@
     const b = document.querySelector('.verki-mik');
     if (b) { b.classList.toggle('dinliyor', sesDinliyor); b.textContent = sesDinliyor ? '⏹' : '🎤'; b.setAttribute('aria-label', sesDinliyor ? 'Dinlemeyi durdur' : 'Sesli söyle'); }
     const k = verkiKutu();
-    if (k) k.placeholder = sesDinliyor ? 'Dinliyorum… konuş, bitince ⏹ bas' : 'Verki\'ye yaz…';
+    if (k) { k.placeholder = sesDinliyor ? 'Dinliyorum… konuş, bitince ⏹ bas' : 'Verki\'ye yaz…'; k.readOnly = sesDinliyor; } // dinlerken elle yazılan silinmesin
   }
   function verkiSesle() {
     if (!K.sesVar) { yudum('Sesli konuşma için uygulamanın yeni sürümü gerekiyor'); return; }
     if (sesDinliyor) { K.sesDurdur(); if (!K.sesCanli) { sesDinliyor = false; sesGoster(); } return; }
     sesTaban = (verkiKutu() ? verkiKutu().value : verkiTaslak).trim();
+    sesYokSay = false;
     sesDinliyor = true; sesGoster();
     try { K.sesIpucu(JSON.stringify(sesIpuclari())); } catch (e) { /* eski sürüm */ }
     K.sesBaslat();
@@ -1273,11 +1300,12 @@
     return [...k].map((x) => String(x).replace(/[^\p{L}\p{N} '’-]/gu, '').trim()).filter(Boolean).slice(0, 50);
   }
   let duzeltSira = 0;
+  let sesYokSay = false; // Gönder'e basıldıktan sonra geç gelen ses yazısı kutuya geri düşmesin
   /** Durdurunca: yeni söylenen kısmı yapay zekâya düzelttir, kutuda göster; beğenmezse geri al. */
   async function sesDuzelt() {
     const ham = verkiTaslak;
     const yeni = ham.slice(sesTaban.length).trim();
-    if (!yeni) return;
+    if (!yeni || document.hidden) return; // uygulamadan çıkınca düzeltmeye gönderme
     const sira = ++duzeltSira;
     const k = verkiKutu(); if (k) k.classList.add('duzeltiyor');
     let duz = '';
@@ -1296,6 +1324,7 @@
   }
   /** Konuşurken gelen yazı (canlı). */
   window.iplanSesAra = (metin) => {
+    if (sesYokSay) return;
     verkiTaslak = [sesTaban, String(metin || '').trim()].filter(Boolean).join(' ');
     const k = verkiKutu();
     if (k) { k.value = verkiTaslak; k.dispatchEvent(new Event('boyut')); }
@@ -1305,8 +1334,11 @@
     sesDinliyor = false; sesGoster();
     if (hata === 'izin') yudum('Mikrofon izni verilmedi. Ayarlar\'dan izin verebilirsin');
     else if (hata === 'yok') yudum('Bu telefonda ses tanıma bulunamadı');
+    else if (/^hata(1|2|4|11)$/.test(hata || '')) yudum('İnternet yok ya da zayıf, sesini yazıya çeviremedim');
+    else if (hata === 'hata3') yudum('Mikrofon açılamadı. Başka bir uygulama kullanıyor olabilir');
+    else if (/^hata(8|10)$/.test(hata || '')) yudum('Ses tanıma meşgul, biraz bekleyip tekrar dene');
     else if (hata) yudum('Sesini tam alamadım, tekrar dener misin?');
-    else if (verkiTaslak.slice(sesTaban.length).trim()) sesDuzelt();
+    else if (!sesYokSay && verkiTaslak.slice(sesTaban.length).trim()) sesDuzelt();
   };
   /** Eski sürüm (Google penceresi): yazı kutuya düşer, gönderilmez. */
   window.iplanSes = (metin) => {
@@ -1326,6 +1358,9 @@
         h('p', {}, 'Bana yazarak ya da 🎤 ile söyle: ekleyeyim, düzelteyim, sileyim, taşıyayım, planını ya da ayarları değiştireyim. Dediğini hemen yaparım; beğenmezsen ↩️ Geri al.'),
         h('div', { class: 'verki-ornekler' }, ...VERKI_ORNEK.map((o) => h('button', { type: 'button', onclick: () => verkiGonder(o) }, o)))));
     }
+    if (!v.verkiGizlilik) sayfa.append(h('div', { class: 'serit mor' }, h('span', { class: 'ikon' }, '🔒'),
+      h('span', { class: 'metin' }, 'Cevap verebilmem için yazdıkların ve planlarının özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz.'),
+      h('button', { type: 'button', onclick: () => degistir(() => { v.verkiGizlilik = true; }) }, 'Anladım')));
     const akis = h('div', { class: 'verki-akis' });
     for (const m of mesajlar) {
       if (m.rol === 'kullanici') { akis.append(h('div', { class: 'balon ben' }, m.metin)); continue; }
@@ -1368,7 +1403,7 @@
     menu.classList.toggle('gizli', !v.kurulum || ekran === 'verki');
     menu.firstChild.replaceChildren(
       h('button', { type: 'button', class: ekran !== 'takvim' ? 'acik' : '', onclick: () => (ekran === 'ana' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : git('ana')) }, h('span', { class: 'kap' }, ikon('ev', 24)), 'Ana sayfa'),
-      h('button', { type: 'button', class: 'arti', 'aria-label': 'Yeni ekle', onclick: () => ekleFormu(null, ekran === 'takvim' ? secGun : bugun()) }, ikon('arti', 30, { kalin: 2.6 })),
+      h('button', { type: 'button', class: 'arti', 'aria-label': 'Yeni ekle', onclick: () => ekleFormu(null, ekran === 'takvim' && secGun >= bugun() ? secGun : bugun()) }, ikon('arti', 30, { kalin: 2.6 })),
       h('button', { type: 'button', class: ekran === 'takvim' ? 'acik' : '', onclick: () => { secGun = secGun || bugun(); git('takvim'); } }, h('span', { class: 'kap' }, ikon('takvim', 24)), 'Takvim'));
   }
 
@@ -1388,15 +1423,25 @@
     if (v && v.verki && v.verki.length) { v.verki = []; verkiTaslak = ''; }
   }
   let arkaZaman = 0;
+  // Gece yarısı geçince ve "sıradaki iş" için: dakikada bir bak (açık pencere varken dokunma)
+  let sonGun = null;
+  setInterval(() => {
+    if (!v || document.hidden || acikTabaka) return;
+    if (sonGun && sonGun !== bugun()) { sonGun = bugun(); tazele(); return; }
+    sonGun = bugun();
+    if (ekran === 'ana') ciz();
+  }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) arkaZaman = Date.now(); });
   function tazele() {
     if (arkaZaman && Date.now() - arkaZaman > 10 * 60000 && !verkiBekliyor) sohbetiTemizle();
     arkaZaman = 0;
     const olaylar = K.olaylariAl();
-    if (olaylar.length) M.olaylariUygula(v, olaylar);
+    if (olaylar.length) { M.olaylariUygula(v, olaylar); document.getElementById('yudum').classList.remove('acik'); } // eski geri al artık güvenli değil
     M.gunDonumu(v, bugun());
+    const bir = v.sonBirakilan; if (bir) delete v.sonBirakilan;
     kaydet();
     ciz();
+    if (bir) yudum(`${bir} eski iş 14 günü geçtiği için listeden kaldırıldı`);
     if (window.iplanIzinYenile) try { window.iplanIzinYenile(); } catch (e) { /* ekran değişti */ }
   }
   window.iplanDondu = tazele;

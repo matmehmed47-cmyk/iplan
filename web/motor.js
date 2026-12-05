@@ -150,6 +150,9 @@
     if (bugun < p.baslangic) p.baslangic = bugun;
   };
   const durakta = (p, d) => (p.duraklar || []).some((k) => d >= k.bas && d <= k.bit);
+  /** Planın şablonuna göre g görevi d gününde var mı (başlangıç, bitiş, durak, gün değişikliği dahil). */
+  const sablonda = (p, g, d) => p.aktif && d >= p.baslangic && !(p.bitis && d > p.bitis) && !durakta(p, d) &&
+    !(g.baslangic && d < g.baslangic) && (g.degisim && d < g.degisim.tarih ? g.degisim.eski : g.gunler).includes(M.haftaGunu(d));
 
   // ---------- işler (plan örnekleri) ----------
   const ornekId = (pId, gId, asil) => `${pId}|${gId}|${asil}`;
@@ -172,8 +175,8 @@
     for (const p of v.planlar) {
       if (!p.aktif || d < p.baslangic || (p.bitis && d > p.bitis) || durakta(p, d)) continue;
       for (const g of p.gorevler) {
-        if (g.baslangic && d < g.baslangic) continue; // sonradan eklenen görev geçmişe yazılmaz
-        if (!(g.degisim && d < g.degisim.tarih ? g.degisim.eski : g.gunler).includes(gun)) continue; // gün değiştiyse geçmiş eski düzenle kalır
+        // sonradan eklenen görev geçmişe yazılmaz; gün değiştiyse geçmiş eski düzenle kalır
+        if (!sablonda(p, g, d)) continue;
         const o = M.ornek(v, ornekId(p.id, g.id, d));
         if (o.tarih === d) liste.push(o);
       }
@@ -187,7 +190,8 @@
   M.kalanlar = (v) => Object.values(v.ornekler).filter((o) => o.tarih == null && o.durum === 'bekliyor')
     .sort((a, b) => (a.asil < b.asil ? -1 : 1));
 
-  M.isAdi = (v, o) => { const g = M.gorev(v, o.planId, o.gorevId); return g ? g.ad : (o.ad || 'İş'); };
+  /** İşin adı: bitmiş işte o günkü adı (sonradan ad değişse de geçmiş değişmez), yoksa görevin şimdiki adı. */
+  M.isAdi = (v, o) => { if (o.ad && o.durum !== 'bekliyor') return o.ad; const g = M.gorev(v, o.planId, o.gorevId); return g ? g.ad : (o.ad || 'İş'); };
   M.bittiMi = (o) => o.durum === 'yapildi' || o.durum === 'kisa';
 
   M.isaretle = (v, id, durum, bugun) => {
@@ -233,7 +237,7 @@
   M.gunDonumu = (v, bugun) => {
     const degisti = [];
     let bas = v.sonKontrol ? M.gunEkle(v.sonKontrol, 1) : M.gunEkle(bugun, -1);
-    const enEski = M.gunEkle(bugun, -14);
+    const enEski = M.gunEkle(bugun, -60); // uzun süre açılmasa da geçmiş günler işlenir
     if (bas < enEski) bas = enEski;
     for (let d = bas; d < bugun; d = M.gunEkle(d, 1)) {
       const durdu = M.araMi(v, d);
@@ -243,15 +247,28 @@
         const g = M.gorev(v, k.planId, k.gorevId);
         if (g) k.ad = g.ad;
         if (durdu && !(g && g.aylikSinir)) k.durum = 'ara';
+        else if (M.haftaGunu(d) === 6 && k.asil === d && !(g && g.aylikSinir)) k.durum = 'birakildi'; // Pazar fazladandır, borç olmaz
         else k.tarih = null; // kalanlara
         degisti.push(k.id);
       }
     }
-    // Çok eski kalanlar ve ayı geçen canlı dersler sessizce bırakılır
+    // Çok eski kalanlar ve ayı geçen canlı dersler bırakılır (kaç tane olduğu kullanıcıya söylenir)
+    let birakilan = 0;
     for (const o of M.kalanlar(v)) {
       const g = M.gorev(v, o.planId, o.gorevId);
-      if (M.gunFarki(o.asil, bugun) > 14 || (g && g.aylikSinir && o.asil.slice(0, 7) < bugun.slice(0, 7))) { o.durum = 'birakildi'; degisti.push(o.id); }
+      if (M.gunFarki(o.asil, bugun) > 14 || (g && g.aylikSinir && o.asil.slice(0, 7) < bugun.slice(0, 7))) { o.durum = 'birakildi'; degisti.push(o.id); birakilan++; }
     }
+    // Aynı işten birden çok kalan birikmesin: en yenisi kalır, kaç gündür kaldığını bilir (canlı ders hariç, her biri ayrı sayılır)
+    const enYeni = {};
+    for (const o of M.kalanlar(v).reverse()) {
+      const g = M.gorev(v, o.planId, o.gorevId);
+      if (g && g.aylikSinir) continue;
+      const k = `${o.planId}|${o.gorevId}`;
+      if (!enYeni[k]) { enYeni[k] = o; continue; }
+      enYeni[k].birikti = (enYeni[k].birikti || 1) + (o.birikti || 1);
+      o.durum = 'birakildi'; degisti.push(o.id);
+    }
+    if (birakilan) v.sonBirakilan = (v.sonBirakilan || 0) + birakilan;
     // Ara bitti mi? (geçmiş günler işlendikten sonra kapatılır)
     if (v.ara && v.ara.bit != null && v.ara.bit < bugun) { M.araBitir(v, bugun); degisti.push('ara'); }
     v.sonKontrol = M.gunEkle(bugun, -1);
@@ -290,24 +307,29 @@
       if (d > bugun) break;
       if (M.araMi(v, d)) continue;
       const g = M.girdiMi(v, d);
+      if (M.haftaGunu(d) === 6 && !g) continue; // Pazar yapılmadıysa sayılmaz, yapıldıysa artı
       const planli = g || Object.values(v.ornekler).some((o) => o.asil === d && o.durum !== 'ara') ||
-        v.planlar.some((p) => p.aktif && d >= p.baslangic && !durakta(p, d) && !(p.bitis && d > p.bitis) && p.gorevler.some((x) => !(x.baslangic && d < x.baslangic) && (x.degisim && d < x.degisim.tarih ? x.degisim.eski : x.gunler).includes(M.haftaGunu(d))));
+        v.planlar.some((p) => p.gorevler.some((x) => sablonda(p, x, d)));
       if (planli) gun++;
       if (g) girdi++;
     }
     return { gun, girdi };
   };
 
-  /** Haftalık hedef: her görev için kaç kere planlandı, kaçı yapıldı (kısa = yarım). */
+  /**
+   * Haftalık hedef: bu haftanın gerçek günlerinde (Pzt–Cmt; ara ve durak hariç) kaç kere planlandı, kaçı yapıldı (kısa = yarım).
+   * Pazar hedefe girmez, yapılırsa fazladan sayılır. Başka haftadan taşınan iş kendi haftasına sayılır.
+   */
   M.haftaKota = (v, p, bugun) => {
     const bas = M.haftaBasi(bugun), son = M.gunEkle(bas, 6);
     return p.gorevler.map((g) => {
-      let yapilan = 0;
+      let yapilan = 0, hedef = 0;
+      for (let i = 0; i < 6; i++) { const d = M.gunEkle(bas, i); if (sablonda(p, g, d) && !M.araMi(v, d)) hedef++; }
       for (const o of Object.values(v.ornekler)) {
-        if (o.planId !== p.id || o.gorevId !== g.id || !M.bittiMi(o) || !o.tarih) continue;
-        if (o.tarih >= bas && o.tarih <= son) yapilan += o.durum === 'kisa' ? 0.5 : 1;
+        if (o.planId !== p.id || o.gorevId !== g.id || !M.bittiMi(o)) continue;
+        if (o.asil >= bas && o.asil <= son) yapilan += o.durum === 'kisa' ? 0.5 : 1;
       }
-      return { gorev: g, hedef: g.gunler.length, yapilan };
+      return { gorev: g, hedef, yapilan };
     });
   };
 
@@ -326,7 +348,10 @@
     switch (n.tekrar) {
       case 'gun': return true;
       case 'hafta': return M.haftaGunu(d) === M.haftaGunu(n.tarih);
-      case 'ay': return M.tarihOku(d).getDate() === M.tarihOku(n.tarih).getDate();
+      case 'ay': { // 31'ine kurulan not kısa aylarda ayın son günü çıkar
+        const x = M.tarihOku(d), ayinSonu = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+        return x.getDate() === Math.min(M.tarihOku(n.tarih).getDate(), ayinSonu);
+      }
       default: return d === n.tarih;
     }
   };

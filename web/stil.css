@@ -452,3 +452,10 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 .pb-cubuk { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .25); overflow: hidden; }
 .pb-cubuk i { display: block; height: 100%; background: #fff; border-radius: 99px; }
 .pb-ilerleme small { display: block; margin-top: 6px; color: rgba(255, 255, 255, .9); font-weight: 700; }
+
+/* takvim: kaçırılan işler ve eksik günler */
+.d-kacirildi { opacity: .55; box-shadow: none; background: var(--zemin2); }
+.d-kacirildi .sonuc span { color: var(--soluk); }
+.ay .g.eksik::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--kirmizi); }
+.ay .g { position: relative; }
+.ay-ust .bugun-don { width: auto; height: auto; min-height: 0; display: inline-block; vertical-align: middle; margin-left: 8px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 0; background: var(--markaZ); color: var(--marka); cursor: pointer; }

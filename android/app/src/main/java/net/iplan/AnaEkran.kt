@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -102,6 +103,10 @@ class AnaEkran : Activity() {
             dosyaSecici?.onReceiveValue(if (resultCode == RESULT_OK && u != null) arrayOf(u) else null)
             dosyaSecici = null
         }
+        if (requestCode == 8) {
+            val metin = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: "" else ""
+            web.evaluateJavascript("window.iplanSes && iplanSes(${JSONObject.quote(metin)})", null)
+        }
     }
 
     @Deprecated("Activity API")
@@ -183,5 +188,13 @@ class AnaEkran : Activity() {
         } catch (_: Exception) { 0L }
         @JavascriptInterface fun disAc(u: String) { ayarAc(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
         @JavascriptInterface fun arayuzSurumu(): String = Arayuz.surum(this@AnaEkran)
+        /** Telefonun kendi ses tanıma penceresini açar; söylenen yazı iplanSes(...) ile sayfaya döner. */
+        @JavascriptInterface fun sesBaslat(): Boolean {
+            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Verki dinliyor…")
+            return try { runOnUiThread { try { startActivityForResult(i, 8) } catch (_: Exception) { web.evaluateJavascript("window.iplanSes && iplanSes(null)", null) } }; true } catch (_: Exception) { false }
+        }
     }
 }

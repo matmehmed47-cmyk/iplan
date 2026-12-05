@@ -1,4 +1,4 @@
-/* iPlan ekranları: Kurulum, Ana sayfa, Bugün, Takvim, Planım, Haftam, Ayarlar. */
+/* iPlan ekranları: Kurulum, Ana sayfa, Bugün, Takvim, Planım, Haftam, Ayarlar, Verki. */
 (() => {
   'use strict';
   const K = window.Kopru;
@@ -384,6 +384,9 @@
       kutu.append(h('div', { class: 'bos-mini' }, h('span', {}, '🌙'), h('div', {}, h('b', {}, 'Bugün boş'), h('small', {}, 'Bir şey eklemek için alttaki ＋ düğmesine bas.'))));
     }
     sayfa.append(kutu);
+    sayfa.append(h('div', { class: 'verki-bar' },
+      h('button', { type: 'button', class: 'vb-yaz', onclick: () => git('verki') }, h('span', { class: 'vb-yuz' }, '🦉'), h('span', {}, 'Verki\'ye sor ya da söyle…')),
+      h('button', { type: 'button', class: 'vb-mik', 'aria-label': 'Sesli söyle', onclick: () => { if (K.sesVar) { ekran = 'verki'; K.sesBaslat(); ciz(); } else git('verki'); } }, '🎤')));
 
     const p = v.planlar.find((x) => x.aktif) || v.planlar[0];
     const hp = M.haftaPuani(v, d);
@@ -839,6 +842,167 @@
     e.target.value = '';
   }
 
+  // =====================================================================
+  // VERKİ (yapay zekâ asistanı)
+  // =====================================================================
+  const VERKI_ADRES = 'https://gdvkpezwxlyhlueihiqv.supabase.co/functions/v1/iplan-verki';
+  const VERKI_ANAHTAR = 'sb_publishable_BR84w6rXInIsB82M6psoWg_GlTH8dGi';
+  const VERKI_ORNEK = ['Yarın saat 3\'te dişçi randevum var', 'Bugün ne yapmam lazım?', 'Bu hafta nasıl gittim?', 'Bugünkü işleri cumaya aktar'];
+  let verkiBekliyor = false;
+  let verkiTaslak = '';
+
+  /** Verki'ye gönderilen özet: son 3 gün, önümüzdeki 2 hafta, bekleyenler, plan. */
+  function verkiOzeti() {
+    const d = bugun();
+    const gunler = [];
+    for (let i = -3; i <= 14; i++) {
+      const g = M.gunEkle(d, i);
+      const isler = gunListesi(g).map((x) => ({
+        id: x.anahtar, ad: x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik, tur: x.tur === 'is' ? 'plan işi' : 'hatırlatma',
+        saat: x.saat || undefined, durum: x.durum, tekrar: x.tur === 'not' && x.n.tekrar !== 'yok' ? x.n.tekrar : undefined,
+      }));
+      if (isler.length || i === 0) gunler.push({ tarih: g, gun: M.GUNLER[M.haftaGunu(g)], ...(i === 0 ? { bugun: true } : {}), isler });
+    }
+    const p = v.planlar.find((x) => x.aktif) || v.planlar[0];
+    const hp = M.haftaPuani(v, d);
+    return {
+      hitap: hitap(),
+      bugun: d, bugunGun: M.GUNLER[M.haftaGunu(d)], saat: M.saatStr(Date.now()),
+      gunler,
+      bekleyenler: M.kalanlar(v).map((o) => ({ id: o.id, ad: M.isAdi(v, o), aslindaTarih: o.asil })),
+      plan: p ? { ad: p.ad, gorevler: p.gorevler.map((g) => ({ ad: g.ad, dk: g.dk, gunler: (g.gunler || []).map((i) => M.GUNLER[i]) })) } : null,
+      seri: M.seri(v, d), buHafta: { yapilanGun: hp.girdi, isGunu: hp.gun },
+      ara: v.ara ? { neden: v.ara.neden, bitis: v.ara.bit } : null,
+      durumlar: 'bekliyor=yapılmadı henüz, yapildi=yaptı, kisa=kısa yaptı, yapilmadi=yapmadım dedi',
+    };
+  }
+
+  const hitap = () => (yapi.oe ? 'Hocam' : (v.ad || '').trim());
+  /** Verki'nin önerdiği eylemdeki işi bulur. */
+  function verkiBul(id) {
+    for (let i = -14; i <= 40; i++) {
+      const x = gunListesi(M.gunEkle(bugun(), i)).find((y) => y.anahtar === id);
+      if (x) return x;
+    }
+    const o = M.ornek(v, id);
+    return o && o.tarih == null ? { tur: 'is', o, d: bugun(), durum: o.durum, anahtar: o.id } : null;
+  }
+  function eylemYazi(e) {
+    if (e.tur === 'ekle') return { simge: '➕', baslik: e.baslik, alt: `${gunAdi(e.tarih)}${e.saat ? ' · ⏰ ' + e.saat : ' · saat yok'}${e.tekrar !== 'yok' ? ' · ' + TEKRAR_AD[e.tekrar] : ''}` };
+    const x = verkiBul(e.id);
+    const ad = x ? (x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik) : null;
+    if (!ad) return null;
+    if (e.tur === 'aktar') return { simge: '➡️', baslik: ad, alt: `${x.o && x.o.tarih == null ? 'Bekleyen iş' : gunAdi(x.d)} → ${gunAdi(e.hedef)}` };
+    return { simge: e.durum === 'yapildi' ? '✅' : '✕', baslik: ad, alt: e.durum === 'yapildi' ? 'Yaptım diye işaretle' : 'Yapmadım diye işaretle' };
+  }
+  function eylemUygula(e) {
+    if (e.tur === 'ekle') { v.notlar.push({ id: M.kimlik('n'), baslik: e.baslik, tarih: e.tarih, saat: e.saat, tekrar: e.tekrar, aciklama: '', istisna: [], hatirlat: true }); return true; }
+    const x = verkiBul(e.id);
+    if (!x) return false;
+    if (e.tur === 'aktar') { if (x.tur === 'is') M.tasi(v, x.o.id, e.hedef); else notTasi(x.n, x.d, e.hedef); return true; }
+    if (x.tur === 'is') M.isaretle(v, x.o.id, e.durum, bugun());
+    else v.notBitti[`${x.n.id}|${x.d}`] = e.durum === 'yapildi' ? true : 'atla';
+    return true;
+  }
+  function verkiOnay(m, evet) {
+    degistir(() => {
+      if (evet) m.sonuc = m.eylemler.map((e) => (eylemUygula(e) ? 'tamam' : 'yok'));
+      else m.sonuc = m.eylemler.map(() => 'iptal');
+    }, evet ? 'Tamam, yaptım ✓' : 'Vazgeçildi', evet);
+    verkiAlta();
+  }
+
+  function verkiAlta() { setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 30); }
+
+  async function verkiGonder(metin) {
+    metin = String(metin || '').trim();
+    if (!metin || verkiBekliyor) return;
+    if (!v.cihaz) v.cihaz = Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+    v.verki = [...(v.verki || []), { rol: 'kullanici', metin }].slice(-40);
+    verkiTaslak = ''; verkiBekliyor = true;
+    kaydet(); ciz(); verkiAlta();
+    const gecmis = v.verki.filter((m) => !m.hata).slice(-10).map((m) => ({ rol: m.rol, metin: m.metin }));
+    let cevap;
+    try {
+      const r = await fetch(VERKI_ADRES, {
+        method: 'POST', headers: { 'content-type': 'application/json', apikey: VERKI_ANAHTAR },
+        body: JSON.stringify({ cihaz: v.cihaz, mesajlar: gecmis, ozet: verkiOzeti() }),
+        signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.cevap) { const ey = (j.eylemler || []).filter((e) => eylemYazi(e)); cevap = { rol: 'verki', metin: j.cevap, eylemler: ey, gorunum: ey.map(eylemYazi), kalan: j.kalan }; }
+      else if (r.status === 429) cevap = { rol: 'verki', hata: true, metin: `Bugünlük soru hakkın doldu${hitap() ? ' ' + hitap() : ''}. Yarın yine konuşalım 🦉` };
+      else if (r.status === 404) cevap = { rol: 'verki', hata: true, metin: 'Ben henüz tam kurulmadım. Çok yakında buradayım 🦉' };
+      else cevap = { rol: 'verki', hata: true, metin: 'Şu an cevap veremedim. Birazdan tekrar dener misin?' };
+    } catch (e) {
+      cevap = { rol: 'verki', hata: true, metin: 'İnternete bağlanamadım. Bağlantını kontrol edip tekrar dener misin?' };
+    }
+    verkiBekliyor = false;
+    v.verki = [...v.verki, cevap].slice(-40);
+    kaydet();
+    if (ekran === 'verki') { ciz(); verkiAlta(); }
+    else yudum('🦉 Verki cevap verdi');
+  }
+
+  function verkiSesle() {
+    if (!K.sesVar) { yudum('Sesli konuşma için uygulamanın yeni sürümü gerekiyor'); return; }
+    K.sesBaslat();
+  }
+  /** Telefonun ses tanıma penceresinden dönen yazı. */
+  window.iplanSes = (metin) => {
+    if (!metin) { yudum('Sesini duyamadım, tekrar dener misin?'); return; }
+    if (ekran !== 'verki') { ekran = 'verki'; }
+    verkiGonder(metin);
+  };
+
+  function verkiCiz(kok) {
+    const sayfa = h('div', { class: 'sayfa verki-sayfa' });
+    sayfa.append(ustBaslik('Yapay zekâ yardımcın', 'Verki 🦉', { geri: true, cark: false }));
+    const mesajlar = v.verki || [];
+    if (!mesajlar.length) {
+      sayfa.append(h('div', { class: 'verki-giris' },
+        h('div', { class: 'verki-yuz' }, '🦉'),
+        h('b', {}, `Merhaba${hitap() ? ' ' + hitap() : ''}, ben Verki.`),
+        h('p', {}, 'Bana yazarak ya da 🎤 ile konuşarak iş ekletebilir, programını sorabilirsin. Bir şey değiştirmeden önce hep sana soracağım.'),
+        h('div', { class: 'verki-ornekler' }, ...VERKI_ORNEK.map((o) => h('button', { type: 'button', onclick: () => verkiGonder(o) }, o)))));
+    }
+    const akis = h('div', { class: 'verki-akis' });
+    for (const m of mesajlar) {
+      if (m.rol === 'kullanici') { akis.append(h('div', { class: 'balon ben' }, m.metin)); continue; }
+      const b = h('div', { class: `balon o${m.hata ? ' hata' : ''}` }, h('span', { class: 'balon-yuz' }, '🦉'), h('div', {}, m.metin));
+      akis.append(b);
+      if (m.eylemler && m.eylemler.length) {
+        const kart = h('div', { class: 'onay-kart' });
+        m.eylemler.forEach((e, i) => {
+          const y = (m.gorunum && m.gorunum[i]) || eylemYazi(e) || { simge: '❔', baslik: 'Bulunamadı', alt: '' };
+          const s = m.sonuc && m.sonuc[i];
+          kart.append(h('div', { class: `onay-satir${s ? ' ' + s : ''}` }, h('span', { class: 'onay-simge' }, y.simge),
+            h('div', {}, h('b', {}, y.baslik), h('small', {}, y.alt)),
+            s ? h('span', { class: 'onay-durum' }, { tamam: '✓', iptal: 'vazgeçildi', yok: 'bulunamadı' }[s]) : null));
+        });
+        if (!m.sonuc) kart.append(h('div', { class: 'onay-dugmeler' },
+          h('button', { type: 'button', class: 'dugme sade', onclick: () => verkiOnay(m, false) }, 'Vazgeç'),
+          h('button', { type: 'button', class: 'dugme', onclick: () => verkiOnay(m, true) }, m.eylemler.length > 1 ? `Onayla (${m.eylemler.length})` : 'Onayla')));
+        akis.append(kart);
+      }
+    }
+    if (verkiBekliyor) akis.append(h('div', { class: 'balon o yaziyor' }, h('span', { class: 'balon-yuz' }, '🦉'), h('div', {}, h('i'), h('i'), h('i'))));
+    sayfa.append(akis);
+    if (mesajlar.length) sayfa.append(h('button', { type: 'button', class: 'verki-temizle', onclick: () => degistir(() => { v.verki = []; }, 'Sohbet temizlendi') }, 'Sohbeti temizle'));
+
+    const girdi = h('textarea', { class: 'verki-girdi', rows: 1, placeholder: 'Verki\'ye yaz…', enterkeyhint: 'send' });
+    girdi.value = verkiTaslak;
+    const boyutla = () => { girdi.style.height = 'auto'; girdi.style.height = Math.min(girdi.scrollHeight, 120) + 'px'; };
+    girdi.addEventListener('input', () => { verkiTaslak = girdi.value; boyutla(); });
+    girdi.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); verkiGonder(girdi.value); } });
+    const cubuk = h('div', { class: 'verki-cubuk' },
+      h('button', { type: 'button', class: 'verki-mik', 'aria-label': 'Sesli söyle', onclick: verkiSesle }, '🎤'),
+      girdi,
+      h('button', { type: 'button', class: 'verki-gonder', 'aria-label': 'Gönder', disabled: verkiBekliyor, onclick: () => verkiGonder(girdi.value) }, ikon('sag', 22, { kalin: 2.6 })));
+    kok.append(sayfa, cubuk);
+    setTimeout(boyutla, 0);
+  }
+
   function indir() { K.disAc(INDIR + (yapi.oe ? 'iplan-oe.apk' : 'iplan.apk')); }
 
   // =====================================================================
@@ -846,7 +1010,7 @@
   // =====================================================================
   function menuCiz() {
     const menu = document.getElementById('menu');
-    menu.classList.toggle('gizli', !v.kurulum);
+    menu.classList.toggle('gizli', !v.kurulum || ekran === 'verki');
     menu.firstChild.replaceChildren(
       h('button', { type: 'button', class: ekran !== 'takvim' ? 'acik' : '', onclick: () => (ekran === 'ana' ? window.scrollTo({ top: 0, behavior: 'smooth' }) : git('ana')) }, h('span', { class: 'kap' }, ikon('ev', 24)), 'Ana sayfa'),
       h('button', { type: 'button', class: 'arti', 'aria-label': 'Yeni ekle', onclick: () => ekleFormu(null, ekran === 'takvim' ? secGun : bugun()) }, ikon('arti', 30, { kalin: 2.6 })),
@@ -858,7 +1022,7 @@
     const y = window.scrollY;
     kok.replaceChildren();
     if (!v.kurulum) kurulumCiz(kok);
-    else ({ ana: anaCiz, bugun: bugunCiz, hafta: haftaCiz, takvim: takvimCiz, plan: planCiz, ayarlar: ayarlarCiz }[ekran] || anaCiz)(kok);
+    else ({ ana: anaCiz, bugun: bugunCiz, hafta: haftaCiz, takvim: takvimCiz, plan: planCiz, ayarlar: ayarlarCiz, verki: verkiCiz }[ekran] || anaCiz)(kok);
     menuCiz();
     window.scrollTo(0, y);
   }

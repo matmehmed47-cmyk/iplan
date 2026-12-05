@@ -438,3 +438,17 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 .onay-kart.geri-alindi { opacity: .55; }
 .onay-not { font-size: 13px; color: var(--soluk); padding: 6px 2px 2px; font-weight: 700; }
 .verki-geri { margin-top: 8px; width: 100%; padding: 10px; border-radius: 12px; background: var(--zemin2); font-weight: 800; font-size: 14px; }
+
+/* ---------- plan formu ---------- */
+.alt-soru { font-size: 13.5px; font-weight: 800; color: var(--soluk); margin: 14px 2px 8px; }
+.is-no { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--markaZ); color: var(--marka); font-weight: 800; font-size: 14px; flex: none; }
+.dk-ozel { width: 76px !important; flex: none; padding: 8px 10px !important; text-align: center; }
+.sablonlar { margin-top: 10px; }
+.sablon-sira { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sablon { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--renk) 14%, var(--kart)); border: 1.5px solid color-mix(in srgb, var(--renk) 35%, transparent); font-weight: 800; font-size: 14.5px; text-align: left; }
+.sablon span { font-size: 22px; }
+.pb-seri { background: rgba(255, 255, 255, .22); color: #fff; font-weight: 800; padding: 5px 10px; border-radius: 999px; font-size: 14px; align-self: flex-start; }
+.pb-ilerleme { margin-top: 12px; }
+.pb-cubuk { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.pb-cubuk i { display: block; height: 100%; background: #fff; border-radius: 99px; }
+.pb-ilerleme small { display: block; margin-top: 6px; color: rgba(255, 255, 255, .9); font-weight: 700; }

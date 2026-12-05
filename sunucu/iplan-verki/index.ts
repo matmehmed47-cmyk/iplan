@@ -35,8 +35,8 @@ LİSTELER (yapılacak bir şey yoksa hepsi boş):
 - sil: hatırlatmayı siler ya da plan işini o gün için bırakır. kapsam: hepsi (tekrarlıysa bütün tekrarları) | sadeceBuGun (tekrarlıda yalnız o günü).
 - aktar: işi ya da hatırlatmayı başka güne taşır. id, hedef YYYY-AA-GG.
 - isaretle: durum yapildi | kisa (kısa yaptım) | yapilmadi | bekliyor (işareti kaldır).
-- planGorev: plan programındaki görevi (haftalık düzen) değiştirir. planId OZET.planlar'daki id (yeni kurulan plan için onun adı), gorevId mevcut görevin id'si (eklemede ""), islem ekle|degistir|sil, ad, dk (dakika, değişmezse 0), gunler (Pzt Sal Çar Per Cum Cmt Paz; değişmezse []).
-- plan: islem yeni (ad ve simge ile yeni plan; görevlerini planGorev ile ekle, planId olarak planın adını yaz) | sil | durdur | baslat | adDegistir. planId mevcut planın id'si (yenide "").
+- planGorev: plan programındaki görevi (haftalık düzen) değiştirir. planId OZET.planlar'daki id (yeni kurulan plan için onun adı), gorevId mevcut görevin id'si (eklemede ""), islem ekle|degistir|sil, ad, dk (dakika, değişmezse 0), gunler (Pzt Sal Çar Per Cum Cmt Paz; "her gün" = 7 gün, "hafta içi" = Pzt-Cum, "hafta sonu" = Cmt Paz; değişmezse []), saat (o işin hatırlatma saati "SS:DD"; değişmezse "", kaldırmak için "yok").
+- plan: islem yeni (ad ve tek bir emoji simge ile yeni plan; görevlerini planGorev ile ekle, planId olarak planın adını yaz) | sil | durdur | baslat | adDegistir | bugunBaslat (planın işlerini yalnız bugüne de ekler; kullanıcı "bugün başlayalım" derse ya da yeni planı bugün başlatmak isterse). planId mevcut planın id'si (yenide ""). bitis: planın bitiş tarihi YYYY-AA-GG ("30 gün sürsün" = bugün + 29), değişmezse "", süresiz yapmak için "yok". Yeni plan kurarken kullanıcı gün söylemediyse makul bir öneri yap ve cevap'ta söyle.
 - ara: islem baslat (neden hasta|tatil|diger, bas ve bit YYYY-AA-GG; bitiş belli değilse bit ""; "N gün" denirse bas dahil N gün sayılır: bit = bas + N - 1, ör. bugün 5 ise "2 gün" bit 6 olur) | bitir.
 - ayar: anahtar ogle (gün içi hatırlatma saati) | aksam (akşam "yaptın mı" saati) | eveDk ("eve geldim"den kaç dakika sonra) | gunlukSinir (bir güne en çok kaç iş) | ozet (gün içi özet bildirimi: "acik"/"kapali"); deger metin.
 - eveGeldim: kullanıcı eve geldiğini söylerse true.
@@ -55,15 +55,15 @@ const SEMA = nesne({
   sil: dizi(nesne({ id: M_, kapsam: secim('hepsi', 'sadeceBuGun') })),
   aktar: dizi(nesne({ id: M_, hedef: M_ })),
   isaretle: dizi(nesne({ id: M_, durum: secim('yapildi', 'kisa', 'yapilmadi', 'bekliyor') })),
-  planGorev: dizi(nesne({ planId: M_, gorevId: M_, islem: secim('ekle', 'degistir', 'sil'), ad: M_, dk: { type: 'NUMBER' }, gunler: dizi(secim(...GUN_KISA)) })),
-  plan: dizi(nesne({ islem: secim('yeni', 'sil', 'durdur', 'baslat', 'adDegistir'), planId: M_, ad: M_, simge: M_ })),
+  planGorev: dizi(nesne({ planId: M_, gorevId: M_, islem: secim('ekle', 'degistir', 'sil'), ad: M_, dk: { type: 'NUMBER' }, gunler: dizi(secim(...GUN_KISA)), saat: M_ })),
+  plan: dizi(nesne({ islem: secim('yeni', 'sil', 'durdur', 'baslat', 'adDegistir', 'bugunBaslat'), planId: M_, ad: M_, simge: M_, bitis: M_ })),
   ara: dizi(nesne({ islem: secim('baslat', 'bitir'), neden: secim('hasta', 'tatil', 'diger'), bas: M_, bit: M_ })),
   ayar: dizi(nesne({ anahtar: secim('ogle', 'aksam', 'eveDk', 'gunlukSinir', 'ozet'), deger: M_ })),
   eveGeldim: { type: 'BOOLEAN' },
   git: secim('yok', 'ana', 'bugun', 'takvim', 'plan', 'hafta', 'ayarlar', 'verki'),
 });
 
-const LISTELER = ['ekle', 'notDegistir', 'sil', 'aktar', 'isaretle', 'planGorev', 'plan', 'ara', 'ayar'];
+const LISTELER = ['plan', 'ekle', 'notDegistir', 'sil', 'aktar', 'isaretle', 'planGorev', 'ara', 'ayar']; // uygulama ayrıca sıralar
 /** Modelin cevabını güvenli, sınırlı bir işlem listesine çevirir; asıl denetimi uygulama yapar. */
 function islemler(s: any) {
   const kes = (x: unknown, n = 80) => String(x ?? '').trim().slice(0, n);

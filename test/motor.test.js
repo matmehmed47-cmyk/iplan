@@ -155,3 +155,23 @@ test('yapmadım: kalanlara düşmez, hatırlatma gelmez', () => {
   assert.equal(M.notBittiMi(v, v.notlar[0], '2026-12-10'), false);
   assert.ok(!M.alarmlar(v, new Date(2026, 11, 9, 9, 0).getTime()).some((x) => x.tur === 'not'));
 });
+
+test('el ile plan: saatli iş tam saatinde, bitiş tarihi, bugün başlat, plan serisi', () => {
+  const v = M.yeniVeri(PZT); v.olusturma = '2026-11-01';
+  const p = M.planEkle(v, { ad: 'Yürüyüş', simge: '🚶', bitis: '2026-12-20', gorevler: [{ ad: 'Yürü', dk: 30, gunler: [1, 3], saat: '07:30' }] }, PZT);
+  // Pazartesi plan günü değil → bugün başlat
+  assert.deepEqual(M.gunIsleri(v, PZT).map((o) => o.planId), []);
+  assert.equal(M.bugunBaslat(v, p.id, PZT), 1);
+  assert.deepEqual(M.gunIsleri(v, PZT).map((o) => o.planId), [p.id]);
+  // saatli iş: öğle özetine girmez, kendi alarmı 07:30
+  const a = M.alarmlar(v, new Date(2026, 11, 7, 6, 0).getTime()).filter((x) => x.zaman < new Date(2026, 11, 9).getTime());
+  assert.ok(a.some((x) => x.tur === 'is' && M.saatStr(x.zaman) === '07:30' && x.baslik.includes('Yürü')));
+  assert.ok(!a.some((x) => x.tur === 'ogle' && x.metin.includes('Yürü')));
+  // bitiş sonrası iş yok
+  assert.equal(M.gunIsleri(v, '2026-12-22').length, 0);
+  assert.deepEqual(M.planIlerleme(p, '2026-12-08'), { gun: 2, toplam: 14, bitti: false });
+  // seri: Pzt (eklenen) + Salı yapıldı, Perşembe bugün
+  M.isaretle(v, `${p.id}|${p.gorevler[0].id}|${PZT}`, 'yapildi', PZT);
+  M.isaretle(v, `${p.id}|${p.gorevler[0].id}|2026-12-08`, 'yapildi', '2026-12-08');
+  assert.equal(M.planSeri(v, p, '2026-12-10'), 2);
+});

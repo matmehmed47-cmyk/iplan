@@ -1235,7 +1235,15 @@
   }
 
   /** Uygulama açılınca ya da öne gelince: bildirimden basılanları uygula, günü çevir, hatırlatmaları yenile. */
+  /** Verki sohbeti kalıcı değil: açılışta ve uzun aradan dönüşte silinir. */
+  function sohbetiTemizle() {
+    if (v && v.verki && v.verki.length) { v.verki = []; verkiTaslak = ''; }
+  }
+  let arkaZaman = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) arkaZaman = Date.now(); });
   function tazele() {
+    if (arkaZaman && Date.now() - arkaZaman > 10 * 60000 && !verkiBekliyor) sohbetiTemizle();
+    arkaZaman = 0;
     const olaylar = K.olaylariAl();
     if (olaylar.length) M.olaylariUygula(v, olaylar);
     M.gunDonumu(v, bugun());
@@ -1269,6 +1277,7 @@
     const tema = params.get('tema'); if (tema) document.documentElement.dataset.tema = tema;
     if (params.has('demo')) demoVeri();
     M.oeBol(v, bugun());
+    sohbetiTemizle(); // her açılışta Verki temiz başlar
     tazele();
     surumDenetle();
   }

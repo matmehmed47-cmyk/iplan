@@ -386,7 +386,7 @@
     sayfa.append(kutu);
     sayfa.append(h('div', { class: 'verki-bar' },
       h('button', { type: 'button', class: 'vb-yaz', onclick: () => git('verki') }, h('span', { class: 'vb-yuz' }, '🦉'), h('span', {}, 'Verki\'ye sor ya da söyle…')),
-      h('button', { type: 'button', class: 'vb-mik', 'aria-label': 'Sesli söyle', onclick: () => { if (K.sesVar) { ekran = 'verki'; K.sesBaslat(); ciz(); } else git('verki'); } }, '🎤')));
+      h('button', { type: 'button', class: 'vb-mik', 'aria-label': 'Sesli söyle', onclick: () => { git('verki'); if (K.sesVar) verkiSesle(); } }, '🎤')));
 
     const p = v.planlar.find((x) => x.aktif) || v.planlar[0];
     const hp = M.haftaPuani(v, d);
@@ -917,6 +917,7 @@
   async function verkiGonder(metin) {
     metin = String(metin || '').trim();
     if (!metin || verkiBekliyor) return;
+    if (sesDinliyor) { sesDinliyor = false; K.sesDurdur(); }
     if (!v.cihaz) v.cihaz = Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
     v.verki = [...(v.verki || []), { rol: 'kullanici', metin }].slice(-40);
     verkiTaslak = ''; verkiBekliyor = true;
@@ -944,15 +945,42 @@
     else yudum('🦉 Verki cevap verdi');
   }
 
+  // ---------- ses: söylenen yazı kutuya düşer, gönderme kullanıcıda ----------
+  let sesDinliyor = false;
+  let sesTaban = '';
+  const verkiKutu = () => document.querySelector('.verki-girdi');
+  function sesGoster() {
+    const b = document.querySelector('.verki-mik');
+    if (b) { b.classList.toggle('dinliyor', sesDinliyor); b.textContent = sesDinliyor ? '⏹' : '🎤'; b.setAttribute('aria-label', sesDinliyor ? 'Dinlemeyi durdur' : 'Sesli söyle'); }
+    const k = verkiKutu();
+    if (k) k.placeholder = sesDinliyor ? 'Dinliyorum… konuş, bitince ⏹ bas' : 'Verki\'ye yaz…';
+  }
   function verkiSesle() {
     if (!K.sesVar) { yudum('Sesli konuşma için uygulamanın yeni sürümü gerekiyor'); return; }
+    if (sesDinliyor) { K.sesDurdur(); if (!K.sesCanli) { sesDinliyor = false; sesGoster(); } return; }
+    sesTaban = (verkiKutu() ? verkiKutu().value : verkiTaslak).trim();
+    sesDinliyor = true; sesGoster();
     K.sesBaslat();
   }
-  /** Telefonun ses tanıma penceresinden dönen yazı. */
+  /** Konuşurken gelen yazı (canlı). */
+  window.iplanSesAra = (metin) => {
+    verkiTaslak = [sesTaban, String(metin || '').trim()].filter(Boolean).join(' ');
+    const k = verkiKutu();
+    if (k) { k.value = verkiTaslak; k.dispatchEvent(new Event('boyut')); }
+  };
+  window.iplanSesDurum = () => { sesDinliyor = true; sesGoster(); };
+  window.iplanSesBitti = (hata) => {
+    sesDinliyor = false; sesGoster();
+    if (hata === 'izin') yudum('Mikrofon izni verilmedi. Ayarlar\'dan izin verebilirsin');
+    else if (hata === 'yok') yudum('Bu telefonda ses tanıma bulunamadı');
+    else if (hata) yudum('Sesini tam alamadım, tekrar dener misin?');
+    else if (verkiTaslak) yudum('Yazıya baktın mı? Doğruysa ➤ Gönder\'e bas');
+  };
+  /** Eski sürüm (Google penceresi): yazı kutuya düşer, gönderilmez. */
   window.iplanSes = (metin) => {
-    if (!metin) { yudum('Sesini duyamadım, tekrar dener misin?'); return; }
-    if (ekran !== 'verki') { ekran = 'verki'; }
-    verkiGonder(metin);
+    if (ekran !== 'verki') { ekran = 'verki'; ciz(); }
+    if (metin) window.iplanSesAra(metin);
+    window.iplanSesBitti(metin ? null : 'hata');
   };
 
   function verkiCiz(kok) {
@@ -994,13 +1022,14 @@
     girdi.value = verkiTaslak;
     const boyutla = () => { girdi.style.height = 'auto'; girdi.style.height = Math.min(girdi.scrollHeight, 120) + 'px'; };
     girdi.addEventListener('input', () => { verkiTaslak = girdi.value; boyutla(); });
+    girdi.addEventListener('boyut', boyutla);
     girdi.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); verkiGonder(girdi.value); } });
     const cubuk = h('div', { class: 'verki-cubuk' },
       h('button', { type: 'button', class: 'verki-mik', 'aria-label': 'Sesli söyle', onclick: verkiSesle }, '🎤'),
       girdi,
       h('button', { type: 'button', class: 'verki-gonder', 'aria-label': 'Gönder', disabled: verkiBekliyor, onclick: () => verkiGonder(girdi.value) }, ikon('sag', 22, { kalin: 2.6 })));
     kok.append(sayfa, cubuk);
-    setTimeout(boyutla, 0);
+    setTimeout(() => { boyutla(); sesGoster(); }, 0);
   }
 
   function indir() { K.disAc(INDIR + (yapi.oe ? 'iplan-oe.apk' : 'iplan.apk')); }

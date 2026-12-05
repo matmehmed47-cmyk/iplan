@@ -421,3 +421,5 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 .verki-mik { background: var(--markaZ); }
 .verki-gonder { background: linear-gradient(135deg, var(--marka), var(--marka2)); color: #fff; }
 .verki-gonder[disabled] { opacity: .5; }
+.verki-mik.dinliyor { background: var(--kirmizi); color: #fff; animation: nabiz 1.2s infinite; }
+@keyframes nabiz { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--kirmizi) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }

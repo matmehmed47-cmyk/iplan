@@ -23,6 +23,8 @@ window.Kopru = (() => {
       arayuzSurumu: () => (typeof A.arayuzSurumu === 'function' ? String(A.arayuzSurumu() || '') : ''),
       sesVar: typeof A.sesBaslat === 'function',
       sesBaslat: () => A.sesBaslat(),
+      sesCanli: typeof A.sesDurdur === 'function',
+      sesDurdur: () => (typeof A.sesDurdur === 'function' ? A.sesDurdur() : null),
     };
   }
   const ANAHTAR = 'iplan-veri';
@@ -45,5 +47,7 @@ window.Kopru = (() => {
     arayuzSurumu: () => '',
     sesVar: false,
     sesBaslat: () => false,
+    sesCanli: false,
+    sesDurdur: () => {},
   };
 })();

@@ -11,7 +11,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -31,6 +33,10 @@ class AnaEkran : Activity() {
     private var dosyaSecici: ValueCallback<Array<Uri>>? = null
     private var hazir = false
     private var bekleyenEkran: String? = null
+    // Canlı ses yazma: konuştukça yazı sayfaya akar, kullanıcı durdurana kadar dinler.
+    private var dinleyici: SpeechRecognizer? = null
+    private var dinliyor = false
+    private var sesBirikmis = ""
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -90,8 +96,78 @@ class AnaEkran : Activity() {
         web.evaluateJavascript("window.iplanYeniArayuz ? iplanYeniArayuz() : 'yok'") { s -> if (s == "\"yok\"") web.reload() }
     }
 
+    override fun onPause() {
+        super.onPause()
+        if (dinliyor) sesBitir("")
+    }
+
+    private fun js(kod: String) = web.evaluateJavascript(kod, null)
+    private fun sesAra(metin: String) = js("window.iplanSesAra && iplanSesAra(${JSONObject.quote(metin)})")
+    private fun birlestir(a: String, b: String) = listOf(a.trim(), b.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+
+    private fun sesNiyet() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
+
+    private fun sesBasla() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 11); return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            try { startActivityForResult(sesNiyet(), 8) } catch (_: Exception) { js("window.iplanSesBitti && iplanSesBitti('yok')") }
+            return
+        }
+        sesBirikmis = ""; dinliyor = true
+        dinleyici?.destroy()
+        dinleyici = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(p: Bundle?) { js("window.iplanSesDurum && iplanSesDurum('dinliyor')") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(r: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(t: Int, p: Bundle?) {}
+                override fun onPartialResults(p: Bundle?) {
+                    val k = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                    sesAra(birlestir(sesBirikmis, k))
+                }
+                override fun onResults(p: Bundle?) {
+                    val k = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                    sesBirikmis = birlestir(sesBirikmis, k)
+                    sesAra(sesBirikmis)
+                    if (dinliyor) yenidenDinle() else sesBitir(null)
+                }
+                override fun onError(hata: Int) {
+                    val sessiz = hata == SpeechRecognizer.ERROR_NO_MATCH || hata == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                    if (dinliyor && sessiz) { yenidenDinle(); return }
+                    sesBitir(if (sessiz || hata == SpeechRecognizer.ERROR_CLIENT) "" else if (hata == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) "izin" else "hata$hata")
+                }
+            })
+            startListening(sesNiyet())
+        }
+    }
+    /** Kullanıcı durdurmadıysa, sessizlikte kapanan tanımayı yeniden başlatır (sürekli dinleme). */
+    private fun yenidenDinle() {
+        web.postDelayed({ if (dinliyor) try { dinleyici?.startListening(sesNiyet()) } catch (_: Exception) { sesBitir("") } }, 150)
+    }
+    private fun sesBitir(hata: String?) {
+        dinliyor = false
+        try { dinleyici?.destroy() } catch (_: Exception) {}
+        dinleyici = null
+        js("window.iplanSesBitti && iplanSesBitti(${if (hata.isNullOrEmpty()) "null" else JSONObject.quote(hata)})")
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 11) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) sesBasla() else js("window.iplanSesBitti && iplanSesBitti('izin')")
+            return
+        }
         web.evaluateJavascript("window.iplanIzinYenile && iplanIzinYenile()", null)
     }
 
@@ -105,7 +181,8 @@ class AnaEkran : Activity() {
         }
         if (requestCode == 8) {
             val metin = if (resultCode == RESULT_OK) data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: "" else ""
-            web.evaluateJavascript("window.iplanSes && iplanSes(${JSONObject.quote(metin)})", null)
+            sesAra(metin)
+            sesBitir(null)
         }
     }
 
@@ -188,13 +265,14 @@ class AnaEkran : Activity() {
         } catch (_: Exception) { 0L }
         @JavascriptInterface fun disAc(u: String) { ayarAc(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
         @JavascriptInterface fun arayuzSurumu(): String = Arayuz.surum(this@AnaEkran)
-        /** Telefonun kendi ses tanıma penceresini açar; söylenen yazı iplanSes(...) ile sayfaya döner. */
-        @JavascriptInterface fun sesBaslat(): Boolean {
-            val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Verki dinliyor…")
-            return try { runOnUiThread { try { startActivityForResult(i, 8) } catch (_: Exception) { web.evaluateJavascript("window.iplanSes && iplanSes(null)", null) } }; true } catch (_: Exception) { false }
+        /** Canlı ses yazmayı başlatır; yazı iplanSesAra(...) ile sayfaya akar, gönderme kullanıcıdadır. */
+        @JavascriptInterface fun sesBaslat(): Boolean { runOnUiThread { if (!dinliyor) sesBasla() }; return true }
+        /** Dinlemeyi bitirir: son kelimeler gelir, sonra iplanSesBitti çağrılır. */
+        @JavascriptInterface fun sesDurdur() = runOnUiThread {
+            if (!dinliyor) return@runOnUiThread
+            dinliyor = false
+            try { dinleyici?.stopListening() } catch (_: Exception) { sesBitir(null) }
+            web.postDelayed({ if (dinleyici != null && !dinliyor) sesBitir(null) }, 2500)
         }
     }
 }

@@ -425,3 +425,13 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 @keyframes nabiz { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--kirmizi) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
 .verki-girdi.duzeltiyor { border-color: var(--marka2); background: linear-gradient(90deg, var(--zemin), var(--markaZ), var(--zemin)); background-size: 200% 100%; animation: parilti 1.2s infinite linear; }
 @keyframes parilti { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* ---------- elle yazılan saat ---------- */
+.saat-kutu { display: inline-flex; align-items: center; gap: 6px; }
+.saat-kutu .sk-kutu { width: 64px; height: 54px; text-align: center; font-size: 26px; font-weight: 800; border: 1.5px solid var(--cizgi); border-radius: 14px; background: var(--kart); color: var(--yazi); outline: none; font-variant-numeric: tabular-nums; }
+.saat-kutu .sk-kutu:focus { border-color: var(--marka); box-shadow: 0 0 0 3px var(--markaZ); }
+.saat-kutu .sk-iki { font-size: 26px; font-weight: 800; color: var(--soluk); }
+.saat-kutu.hata .sk-kutu { border-color: var(--kirmizi); }
+.saat-kutu.kucuk .sk-kutu { width: 46px; height: 40px; font-size: 18px; border-radius: 10px; }
+.saat-kutu.kucuk .sk-iki { font-size: 18px; }
+.saat-kutu.gizli { display: none; }

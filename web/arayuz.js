@@ -74,6 +74,31 @@
     if (mesaj) yudum(mesaj, geriAlinir ? () => { v = JSON.parse(once); kaydet(); ciz(); yudum('Geri alındı'); } : null);
   }
 
+  /**
+   * Elle yazılan saat: [SS] : [DD]. Rakam klavyesi açılır, saat yazılınca dakikaya geçer.
+   * .value "SS:DD" verir (eksikse tamamlar); değişince degisti(deger) çağrılır.
+   */
+  function saatKutusu(deger, degisti, ek = {}) {
+    const [s0, d0] = String(deger || '09:00').split(':');
+    const kutu = (val, ad) => h('input', { class: 'sk-kutu', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, value: val, 'aria-label': ad, autocomplete: 'off' });
+    const sa = kutu(s0, 'Saat'), dk = kutu(d0, 'Dakika');
+    const kap = h('div', { class: `saat-kutu${ek.kucuk ? ' kucuk' : ''}` }, sa, h('span', { class: 'sk-iki' }, ':'), dk);
+    const sayi = (el, ust) => { const n = parseInt(el.value.replace(/\D/g, ''), 10); return Number.isFinite(n) ? Math.min(Math.max(n, 0), ust) : null; };
+    const iki = (n) => String(n).padStart(2, '0');
+    const deger_ = () => { const a = sayi(sa, 23), b = sayi(dk, 59); return `${iki(a == null ? 9 : a)}:${iki(b == null ? 0 : b)}`; };
+    Object.defineProperty(kap, 'value', { get: deger_ });
+    const duzenle = () => { const [a, b] = deger_().split(':'); sa.value = a; dk.value = b; kap.classList.remove('hata'); if (degisti) degisti(deger_()); };
+    for (const el of [sa, dk]) {
+      el.addEventListener('focus', () => setTimeout(() => el.select(), 0));
+      el.addEventListener('input', () => { el.value = el.value.replace(/\D/g, '').slice(0, 2); });
+    }
+    sa.addEventListener('input', () => { if (sa.value.length === 2 || parseInt(sa.value, 10) > 2) { if (sayi(sa, 99) > 23) kap.classList.add('hata'); else dk.focus(); } });
+    sa.addEventListener('blur', () => { if (sa.value) sa.value = iki(sayi(sa, 23)); });
+    dk.addEventListener('blur', () => { if (dk.value) dk.value = iki(sayi(dk, 59)); setTimeout(() => { if (!kap.contains(document.activeElement)) duzenle(); }, 0); });
+    dk.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !dk.value) sa.focus(); if (e.key === 'Enter') dk.blur(); });
+    return kap;
+  }
+
   // ---------- alt tabaka (sheet) ----------
   let acikTabaka = null;
   function tabaka(icerik) {
@@ -637,7 +662,7 @@
 
     const baslik = h('input', { class: 'girdi buyuk-girdi', placeholder: 'Örn: Dişçiye git', value: n ? n.baslik : '', maxlength: 80, enterkeyhint: 'done' });
     const tarihGirdi = h('input', { class: 'girdi', type: 'date', value: ilkTarih, min: b });
-    const saatGirdi = h('input', { class: 'girdi', type: 'time', value: (n && n.saat) || sonraki() });
+    const saatGirdi = saatKutusu((n && n.saat) || sonraki());
     const gunler = h('div', { class: 'secimler' });
     const saatler = h('div', { class: 'secimler' });
     const tekrarlar = h('div', { class: 'secimler' });
@@ -647,7 +672,7 @@
       gunler.replaceChildren(cip(gunSecim === 'bugun', 'Bugün', () => { gunSecim = 'bugun'; }), cip(gunSecim === 'yarin', 'Yarın', () => { gunSecim = 'yarin'; }),
         cip(gunSecim === 'sec', gunSecim === 'sec' && tarihGirdi.value ? `📅 ${kisaTarih(tarihGirdi.value)}` : '📅 Gün seç', () => { gunSecim = 'sec'; setTimeout(() => { try { tarihGirdi.showPicker(); } catch (e) { tarihGirdi.focus(); } }, 50); }));
       tarihGirdi.classList.toggle('gizli', gunSecim !== 'sec');
-      saatler.replaceChildren(cip(saatVar, '🕒 Saat seç', () => { saatVar = true; }), cip(!saatVar, 'Saat yok', () => { saatVar = false; }));
+      saatler.replaceChildren(cip(saatVar, '🕒 Saat yaz', () => { saatVar = true; }), cip(!saatVar, 'Saat yok', () => { saatVar = false; }));
       saatGirdi.classList.toggle('gizli', !saatVar);
       saatNot.textContent = saatVar ? 'Tam bu saatte bildirim gelir.' : `Saat yoksa ${v.ayar.ogle}'deki günlük hatırlatmada gelir.`;
       tekrarlar.replaceChildren(...[['yok', 'Hayır'], ['gun', 'Her gün'], ['hafta', 'Her hafta'], ['ay', 'Her ay']].map(([k, y]) => cip(tekrar === k, y, () => { tekrar = k; })));
@@ -795,7 +820,7 @@
     sayfa.append(h('div', { class: 'kart-baslik' }, h('h2', {}, 'Bildirimler')), h('div', { class: 'kart' }, panel));
 
     const saatSatiri = (simge, ad, alt, anahtar) => h('div', { class: 'satir' }, h('span', { class: 'ikon' }, simge), h('span', { class: 'yazi' }, h('b', {}, ad), h('span', {}, alt)),
-      h('input', { type: 'time', value: v.ayar[anahtar], onchange: (e) => { if (e.target.value) degistir(() => { v.ayar[anahtar] = e.target.value; }, 'Saat kaydedildi', false); } }));
+      saatKutusu(v.ayar[anahtar], (d) => { if (d !== v.ayar[anahtar]) degistir(() => { v.ayar[anahtar] = d; }, 'Saat kaydedildi', false); }, { kucuk: true }));
     const sayiSecim = (degerler, anahtar, ek) => h('div', { class: 'secimler' }, ...degerler.map((d) => h('button', { type: 'button', class: `secim${v.ayar[anahtar] === d ? ' acik' : ''}`, onclick: () => degistir(() => { v.ayar[anahtar] = d; }) }, `${d}${ek}`)));
     const ozetDug = h('button', { type: 'button', class: `dug${v.ayar.ozet ? ' acik' : ''}`, onclick: () => degistir(() => { v.ayar.ozet = !v.ayar.ozet; }) });
     sayfa.append(h('div', { class: 'kart-baslik' }, h('h2', {}, 'Hatırlatma saatleri')),

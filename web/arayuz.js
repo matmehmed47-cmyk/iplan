@@ -51,7 +51,9 @@
   };
 
   // ---------- kaydetme ve geri alma ----------
+  let kayitKilit = false; // veri okunamadıysa, kullanıcı karar verene kadar hiçbir şey yazılmaz
   function kaydet() {
+    if (kayitKilit) return;
     K.veriYaz(JSON.stringify(v));
     try { K.alarmlariKur(JSON.stringify(M.alarmlar(v, Date.now()))); } catch (e) { console.error(e); }
   }
@@ -72,6 +74,12 @@
     fn();
     kaydet(); ciz();
     if (mesaj) yudum(mesaj, geriAlinir ? () => { v = JSON.parse(once); kaydet(); ciz(); yudum('Geri alındı'); } : null);
+  }
+
+  /** Değişiklik zaten yapıldıysa: kaydet, çiz, eski hâle (once) dönebilen geri al göster. */
+  function degistirSonra(once, mesaj) {
+    kaydet(); ciz();
+    yudum(mesaj, () => { v = JSON.parse(once); kaydet(); ciz(); yudum('Geri alındı'); });
   }
 
   /**
@@ -912,15 +920,25 @@
     K.paylas(`iplan-yedek-${bugun()}.json`, JSON.stringify(v, null, 1));
     degistir(() => { v.sonYedek = bugun(); }, 'Yedek hazır. Kendine WhatsApp\'tan ya da Drive\'a gönder.', false);
   }
-  function yedekYukle(e) {
+  function yedekYukle(e, dogrudan) {
     const f = e.target.files && e.target.files[0];
-    if (!f) return;
+    if (!f) { if (dogrudan) veriOkunamadi(); return; }
     f.text().then((s) => {
       let y;
       try { y = JSON.parse(s); } catch (x) { yudum('Bu dosya bir iPlan yedeği değil'); return; }
-      if (!y || !Array.isArray(y.planlar) || !y.ayar) { yudum('Bu dosya bir iPlan yedeği değil'); return; }
+      if (!y || !Array.isArray(y.planlar) || !y.ayar) { yudum('Bu dosya bir iPlan yedeği değil'); if (dogrudan) veriOkunamadi(); return; }
+      const yukle = () => {
+        const eski = v;
+        try {
+          const bos = M.yeniVeri(bugun());
+          v = { ...bos, ...y, ayar: { ...bos.ayar, ...y.ayar }, kurulum: true };
+          for (const g of [M.oeBol, M.uniteGunEkle, M.unitePazar, M.gunDonumu]) g(v, bugun());
+        } catch (x) { console.error(x); v = eski; yudum('Yedek açılamadı, verilerine dokunmadım'); return false; }
+        return true;
+      };
+      if (dogrudan) { if (yukle()) { kaydet(); tazele(); yudum('Yedek yüklendi ✓'); } else veriOkunamadi(); return; }
       tabaka([h('h2', {}, 'Yedek yüklensin mi?'), h('p', { class: 'aciklama' }, `${y.planlar.length} plan ve ${(y.notlar || []).length} not var. Şu anki verilerin yerine geçer.`),
-        h('button', { class: 'dugme tam', type: 'button', onclick: () => { tabakaKapat(); degistir(() => { v = { ...M.yeniVeri(bugun()), ...y, kurulum: true }; M.gunDonumu(v, bugun()); }, 'Yedek yüklendi'); } }, 'Evet, yükle'),
+        h('button', { class: 'dugme tam', type: 'button', onclick: () => { tabakaKapat(); const once = JSON.stringify(v); if (yukle()) degistirSonra(once, 'Yedek yüklendi'); } }, 'Evet, yükle'),
         h('button', { class: 'dugme sade tam', type: 'button', style: { marginTop: '10px' }, onclick: () => tabakaKapat() }, 'Vazgeç')]);
     });
     e.target.value = '';
@@ -988,6 +1006,12 @@
     const k = String(id || '').trim().toLocaleLowerCase('tr');
     return M.plan(v, id) || yeniler[k] || v.planlar.find((p) => p.ad.toLocaleLowerCase('tr') === k) || (v.planlar.length === 1 && !k ? v.planlar[0] : null);
   }
+  /** Silme/durdurma gibi geri dönüşü zor işlerde tahmin yok: plan açıkça bulunmalı. */
+  function planBulKesin(id, yeniler) {
+    const k = String(id || '').trim().toLocaleLowerCase('tr');
+    if (!k) return null;
+    return M.plan(v, id) || yeniler[k] || v.planlar.find((p) => p.ad.toLocaleLowerCase('tr') === k) || null;
+  }
   const isAd = (x) => (x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik);
 
   /** Verki'nin istediği tek bir işlemi uygular; yapılanı anlatan kısa satır döndürür (yapamazsa null). */
@@ -1012,7 +1036,10 @@
       case 'sil': {
         const b = notBul(e.id);
         if (b) {
-          if (e.kapsam === 'sadeceBuGun' && b.n.tekrar !== 'yok' && b.gun) { b.n.istisna = [...(b.n.istisna || []), b.gun]; return ['🗑️', `${b.n.baslik} · sadece ${gunAdi(b.gun)}`]; }
+          if (e.kapsam === 'sadeceBuGun' && b.n.tekrar !== 'yok') {
+            if (!b.gun) return null; // hangi gün belli değilse bütün tekrarları silme
+            b.n.istisna = [...(b.n.istisna || []), b.gun]; return ['🗑️', `${b.n.baslik} · sadece ${gunAdi(b.gun)}`];
+          }
           v.notlar = v.notlar.filter((x) => x !== b.n);
           for (const k of Object.keys(v.notBitti)) if (k.startsWith(b.n.id + '|')) delete v.notBitti[k];
           return ['🗑️', `${b.n.baslik} silindi`];
@@ -1040,7 +1067,7 @@
           yeniler[e.ad.toLocaleLowerCase('tr')] = p;
           return ['⭐', `Yeni plan: ${p.simge} ${p.ad}${p.bitis ? ' · ' + kisaTarih(p.bitis) + ' tarihine kadar' : ''}`];
         }
-        const p = planBul(e.planId, yeniler); if (!p) return null;
+        const p = (e.islem === 'sil' || e.islem === 'durdur' ? planBulKesin : planBul)(e.planId, yeniler); if (!p) return null;
         if (e.islem === 'sil') {
           v.planlar = v.planlar.filter((x) => x.id !== p.id);
           for (const k of Object.keys(v.ornekler)) if (v.ornekler[k].planId === p.id) delete v.ornekler[k];
@@ -1096,23 +1123,48 @@
         if ((e.anahtar === 'ogle' || e.anahtar === 'aksam') && SAAT_RE.test(d)) { v.ayar[e.anahtar] = d; return ['⚙️', `${e.anahtar === 'ogle' ? 'Gün içi' : 'Akşam'} hatırlatma: ${d}`]; }
         if (e.anahtar === 'eveDk') { const n = parseInt(d, 10); if (n >= 5 && n <= 180) { v.ayar.eveDk = n; return ['⚙️', `Eve geldim: ${n} dk sonra`]; } }
         if (e.anahtar === 'gunlukSinir') { const n = parseInt(d, 10); if (n >= 1 && n <= 10) { v.ayar.gunlukSinir = n; return ['⚙️', `Günlük sınır: ${n} iş`]; } }
-        if (e.anahtar === 'ozet') { const ac = !/kapa|hay|false|0/i.test(d); v.ayar.ozet = ac; return ['⚙️', `Gün içi özet ${ac ? 'açık' : 'kapalı'}`]; }
+        if (e.anahtar === 'ozet') { const ac = !/kapa|hay|false|0/i.test(d); v.ayar.ozet = ac; return ['⚙️', `Pazar akşamı haftalık özet ${ac ? 'açık' : 'kapalı'}`]; }
         return null;
       }
       case 'eveGeldim': v.eve = { tarih: bugun(), zaman: Date.now() }; return ['🏠', `Hoş geldin · ${v.ayar.eveDk} dk sonra hatırlatacağım`];
       default: return null;
     }
   }
-  /** Verki'nin son yaptıklarını geri alır (sohbet kalır). */
+  // Verki'nin değiştirdiği kayıtlar: yalnız bunlar geri alınır, araya giren elle değişikliklere dokunulmaz.
+  const FARK_LISTE = ['notlar', 'planlar'], FARK_NESNE = ['ornekler', 'notBitti'], FARK_ALAN = ['ayar', 'ara', 'eve', 'aradanDondu'];
+  const js = (x) => (x === undefined ? undefined : JSON.stringify(x));
+  function verkiFark(once, sonra) {
+    const f = {};
+    const ekle = (yer, k, a, b) => { if (js(a) !== js(b)) (f[yer] = f[yer] || {})[k] = [js(a), js(b)]; };
+    for (const yer of FARK_LISTE) {
+      const a = new Map((once[yer] || []).map((x) => [x.id, x])), b = new Map((sonra[yer] || []).map((x) => [x.id, x]));
+      for (const k of new Set([...a.keys(), ...b.keys()])) ekle(yer, k, a.get(k), b.get(k));
+    }
+    for (const yer of FARK_NESNE) {
+      const a = once[yer] || {}, b = sonra[yer] || {};
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) ekle(yer, k, a[k], b[k]);
+    }
+    for (const yer of FARK_ALAN) ekle('alan', yer, once[yer], sonra[yer]);
+    return Object.keys(f).length ? f : null;
+  }
+  /** Verki'nin o mesajda yaptıklarını geri alır (sohbet kalır). Sonradan elle değiştirilen kayda dokunmaz. */
   function verkiGeriAl(i) {
     const m = (v.verki || [])[i];
-    if (!m || !m.once) return;
-    const sohbet = v.verki;
-    v = JSON.parse(m.once);
-    v.verki = sohbet;
-    m.geriAlindi = true; delete m.once;
-    kaydet(); ciz(); yudum('Geri alındı');
+    if (!m || !m.fark) return;
+    let atlanan = 0;
+    const dene = (simdi, [eski, yeni], koy) => { if (js(simdi) !== yeni) { atlanan++; return; } koy(eski === undefined ? undefined : JSON.parse(eski)); };
+    for (const yer of FARK_LISTE) for (const [k, ey] of Object.entries(m.fark[yer] || {})) {
+      const liste = v[yer]; const idx = liste.findIndex((x) => x.id === k);
+      dene(idx >= 0 ? liste[idx] : undefined, ey, (eski) => { if (eski === undefined) liste.splice(idx, 1); else if (idx >= 0) liste[idx] = eski; else liste.push(eski); });
+    }
+    for (const yer of FARK_NESNE) for (const [k, ey] of Object.entries(m.fark[yer] || {})) {
+      const o = v[yer]; dene(o[k], ey, (eski) => { if (eski === undefined) delete o[k]; else o[k] = eski; });
+    }
+    for (const [k, ey] of Object.entries(m.fark.alan || {})) dene(v[k], ey, (eski) => { v[k] = eski === undefined ? null : eski; });
+    m.geriAlindi = true; delete m.fark;
+    kaydet(); ciz(); yudum(atlanan ? `Geri alındı · sonradan değiştirdiğin ${atlanan} şeye dokunmadım` : 'Geri alındı');
   }
+  const TUR_AD = { ekle: 'ekleme', notDegistir: 'değiştirme', sil: 'silme', aktar: 'taşıma', isaretle: 'işaretleme', planGorev: 'plan işi', plan: 'plan', ara: 'ara verme', ayar: 'ayar', eveGeldim: 'eve geldim' };
 
   function verkiAlta() { setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 30); }
 
@@ -1136,6 +1188,7 @@
       const j = await r.json().catch(() => ({}));
       if (r.ok && j.cevap) cevap = { rol: 'verki', metin: j.cevap, islemler: Array.isArray(j.eylemler) ? j.eylemler : [], kalan: j.kalan };
       else if (r.status === 429) cevap = { rol: 'verki', hata: true, metin: `Bugünlük soru hakkın doldu${hitap() ? ' ' + hitap() : ''}. Yarın yine konuşalım 🦉` };
+      else if (r.status === 503 && j && j.hata === 'yogun') cevap = { rol: 'verki', hata: true, metin: 'Verki bugün çok yoğun, senin hakkın bitmedi. Biraz sonra ya da yarın tekrar dener misin? 🦉' };
       else if (r.status === 404) cevap = { rol: 'verki', hata: true, metin: 'Ben henüz tam kurulmadım. Çok yakında buradayım 🦉' };
       else cevap = { rol: 'verki', hata: true, metin: 'Şu an cevap veremedim. Birazdan tekrar dener misin?' };
     } catch (e) {
@@ -1144,19 +1197,21 @@
     verkiBekliyor = false;
     let hedefEkran = null;
     if (cevap.islemler && cevap.islemler.length) {
-      const once = JSON.stringify({ ...v, verki: [] });
+      const once = JSON.parse(JSON.stringify({ ...v, verki: [] }));
       const yeniler = {};
-      const yapilan = [];
-      // Sıra: önce yeni planlar kurulur, sonra işleri eklenir, en son "bugün başlat".
-      const sira = (e) => (e.tur === 'plan' && e.islem === 'yeni' ? 0 : e.tur === 'plan' && e.islem === 'bugunBaslat' ? 2 : 1);
+      const yapilan = [], yapilamayan = [];
+      // Sıra: önce yeni planlar kurulur, sonra işleri eklenir, sonra "bugün başlat", silmeler en son.
+      const sira = (e) => (e.tur === 'plan' && e.islem === 'yeni' ? 0 : e.tur === 'plan' && e.islem === 'bugunBaslat' ? 2 : e.tur === 'sil' || (e.tur === 'plan' && e.islem === 'sil') ? 3 : 1);
       cevap.islemler = cevap.islemler.map((e, i) => [e, i]).sort((a, b) => sira(a[0]) - sira(b[0]) || a[1] - b[1]).map((x) => x[0]);
       for (const e of cevap.islemler) {
         if (e.tur === 'git') { if (['ana', 'bugun', 'takvim', 'plan', 'hafta', 'ayarlar', 'verki'].includes(e.ekran)) hedefEkran = e.ekran; continue; }
-        try { const y = verkiUygula(e, yeniler); if (y) yapilan.push(y); } catch (err) { console.error(err); }
+        let y = null;
+        try { y = verkiUygula(e, yeniler); } catch (err) { console.error(err); }
+        if (y) yapilan.push(y);
+        else { const ad = e.baslik || e.ad || ''; yapilamayan.push(['⚠️', `Yapılamadı: ${TUR_AD[e.tur] || e.tur}${ad ? ' · ' + String(ad).slice(0, 40) : ''}`]); }
       }
       if (yapilan.length) {
-        for (const m of v.verki) delete m.once; // yalnız son değişiklik geri alınır
-        cevap.yapilan = yapilan; cevap.once = once;
+        cevap.yapilan = [...yapilan, ...yapilamayan]; cevap.fark = verkiFark(once, v);
       } else if (!hedefEkran && cevap.islemler.some((e) => e.tur !== 'git')) cevap.metin += '\n(Bunu uygulamada bulamadım, bir daha söyler misin?)';
     }
     delete cevap.islemler;
@@ -1165,7 +1220,7 @@
     if (hedefEkran && hedefEkran !== 'verki') { git(hedefEkran); yudum('🦉 ' + cevap.metin.split('\n')[0].slice(0, 60)); return; }
     if (ekran === 'verki') { ciz(); verkiAlta(); }
     else yudum('🦉 Verki cevap verdi');
-    if (cevap.yapilan) yudum(`✓ ${cevap.yapilan.length > 1 ? cevap.yapilan.length + ' değişiklik yapıldı' : 'Yapıldı'}`, () => verkiGeriAl(v.verki.length - 1));
+    if (cevap.fark) { const n = cevap.yapilan.filter((y) => y[0] !== '⚠️').length; yudum(`✓ ${n > 1 ? n + ' değişiklik yapıldı' : 'Yapıldı'}`, () => verkiGeriAl(v.verki.length - 1)); }
   }
 
   // ---------- ses: söylenen yazı kutuya düşer, gönderme kullanıcıda ----------
@@ -1258,7 +1313,7 @@
         const kart = h('div', { class: `onay-kart${m.geriAlindi ? ' geri-alindi' : ''}` },
           ...m.yapilan.map(([simge, yazi]) => h('div', { class: 'onay-satir' }, h('span', { class: 'onay-simge' }, simge), h('div', {}, h('b', {}, yazi)))),
           m.geriAlindi ? h('div', { class: 'onay-not' }, '↩️ Geri alındı')
-            : m.once ? h('button', { type: 'button', class: 'verki-geri', onclick: () => verkiGeriAl(i) }, '↩️ Geri al') : null);
+            : m.fark ? h('button', { type: 'button', class: 'verki-geri', onclick: () => verkiGeriAl(i) }, '↩️ Geri al') : null);
         akis.append(kart);
       }
     }
@@ -1339,19 +1394,36 @@
     const params = new URLSearchParams(location.search);
     try { const r = await fetch('yapi.json'); if (r.ok) yapi = await r.json(); } catch (e) { /* önizleme */ }
     if (params.has('oe')) yapi.oe = params.get('oe') !== '0';
-    v = K.veriOku();
-    if (!v || !v.ayar) {
+    const coz = (t) => { try { const x = t ? JSON.parse(t) : null; return x && x.ayar && Array.isArray(x.planlar) ? x : null; } catch (e) { return null; } };
+    const ham = K.veriHam ? K.veriHam() : '';
+    v = coz(ham);
+    let kurtarildi = false, okunamadi = false;
+    if (!v && ham) { // dosya var ama bozuk: önceki kopyaya dön
+      v = coz(K.veriOnceki ? K.veriOnceki() : '');
+      if (v) kurtarildi = true; else okunamadi = true;
+    }
+    if (!v) {
       v = M.yeniVeri(bugun());
       if (yapi.oe) v.planlar.push(M.oePlani(bugun()));
     }
+    if (okunamadi) kayitKilit = true;
     const tema = params.get('tema'); if (tema) document.documentElement.dataset.tema = tema;
     if (params.has('demo')) demoVeri();
-    M.oeBol(v, bugun());
-    M.uniteGunEkle(v, bugun());
-    M.unitePazar(v, bugun());
+    for (const g of [M.oeBol, M.uniteGunEkle, M.unitePazar]) { try { g(v, bugun()); } catch (e) { console.error(e); } }
     sohbetiTemizle(); // her açılışta Verki temiz başlar
     tazele();
     surumDenetle();
+    if (kurtarildi) yudum('Veri dosyan bozulmuştu. Bir önceki hâline döndürdüm ✓');
+    if (okunamadi) veriOkunamadi();
+  }
+
+  // Veri dosyası bozuk ve önceki kopya da yoksa: üzerine yazmadan kullanıcıya sor
+  function veriOkunamadi() {
+    tabaka([h('h2', {}, 'Verilerin okunamadı'),
+      h('p', { class: 'aciklama' }, 'Telefondaki iPlan dosyası bozulmuş. Silmedim, kenarda duruyor. Elinde bir yedek dosyası varsa onu yükle. Yoksa sıfırdan başlayabilirsin.'),
+      h('label', { class: 'dugme tam', style: { cursor: 'pointer' } }, 'Yedek dosyası yükle',
+        h('input', { type: 'file', accept: 'application/json,.json,*/*', class: 'gizli', onchange: (e) => { kayitKilit = false; tabakaKapat(true); yedekYukle(e, true); } })),
+      h('button', { class: 'dugme sade tam', type: 'button', style: { marginTop: '10px' }, onclick: () => { kayitKilit = false; tabakaKapat(); tazele(); } }, 'Sıfırdan başla')]);
   }
 
   // Önizleme için örnek veri (?demo): ekranlar dolu görünsün

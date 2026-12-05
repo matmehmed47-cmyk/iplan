@@ -6,6 +6,8 @@ window.Kopru = (() => {
     return {
       telefon: true,
       veriOku: () => json(A.veriOku(), null),
+      veriHam: () => String(A.veriOku() || ''),
+      veriOnceki: () => (typeof A.veriOnceki === 'function' ? String(A.veriOnceki() || '') : ''),
       veriYaz: (s) => A.veriYaz(s),
       olaylariAl: () => json(A.olaylariAl(), []),
       alarmlariKur: (s) => A.alarmlariKur(s),
@@ -32,7 +34,9 @@ window.Kopru = (() => {
   return {
     telefon: false,
     veriOku: () => { try { return json(localStorage.getItem(ANAHTAR), null); } catch (e) { return null; } },
-    veriYaz: (s) => { try { localStorage.setItem(ANAHTAR, s); } catch (e) { /* gizli pencere */ } },
+    veriHam: () => { try { return localStorage.getItem(ANAHTAR) || ''; } catch (e) { return ''; } },
+    veriOnceki: () => { try { return localStorage.getItem(ANAHTAR + '-onceki') || ''; } catch (e) { return ''; } },
+    veriYaz: (s) => { try { const e = localStorage.getItem(ANAHTAR); if (e) { try { JSON.parse(e); localStorage.setItem(ANAHTAR + '-onceki', e); } catch (x) { /* bozuk */ } } localStorage.setItem(ANAHTAR, s); } catch (e) { /* gizli pencere */ } },
     olaylariAl: () => [],
     alarmlariKur: (s) => { window.sonAlarmlar = json(s, []); },
     durum: () => ({ web: true, izin: true, tamAlarm: true, pil: true, marka: 'tarayıcı' }),

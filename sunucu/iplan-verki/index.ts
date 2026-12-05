@@ -4,8 +4,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 const CIHAZ_SINIRI = 40;
-const TOPLAM_SINIR = 600;
-const MODELLER = ['gemini-3.1-flash-lite', 'gemini-3.5-flash']; // hızlı olan önce; yoğunsa ötekine geçilir
+const DUZELT_SINIRI = 30; // ses düzeltmesinin ayrı günlük hakkı
+const YENI_TOPLAM_SINIR = 200; // yalnız yeni (3 günden genç) cihazların ortak günlük sınırı; eski cihazlar muaf
+// hızlı olan önce; yoğunsa ötekine geçilir. Sunucuda MODELLER sırrıyla değiştirilebilir (virgülle).
+const MODELLER = (Deno.env.get('MODELLER') ?? 'gemini-3.1-flash-lite,gemini-3.5-flash').split(',').map((x) => x.trim()).filter(Boolean);
 const YEDEKLER = [
   { ad: 'mistral', anahtar: 'MISTRAL_ANAHTAR', adres: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest' },
   { ad: 'cloudflare', anahtar: 'CLOUDFLARE_ANAHTAR', adres: `https://api.cloudflare.com/client/v4/accounts/${Deno.env.get('CLOUDFLARE_HESAP') ?? 'yok'}/ai/v1/chat/completions`, model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast' },
@@ -109,6 +111,11 @@ async function duzelt(metin: string, ipuclari: string[]) {
   return '';
 }
 
+// Düzeltme günleri değiştirmesin: "salı" → "cuma" olursa ham yazı kalır
+const GUN_SOZ = /(^|[^a-zçğıöşü])(pazartesi|salı|çarşamba|perşembe|cumartesi|cuma|pazar|bugün|yarın)/g;
+function gunleri(t: string) { return [...t.toLocaleLowerCase('tr').matchAll(GUN_SOZ)].map((m) => m[2]).sort().join(','); }
+function ayniGunler(a: string, b: string) { return gunleri(a) === gunleri(b); }
+
 Deno.serve(async (istek) => {
   if (istek.method === 'OPTIONS') return new Response(null, { headers: BASLIKLAR });
   if (istek.method !== 'POST') return yanit({ hata: 'yontem' }, 405);
@@ -125,19 +132,23 @@ Deno.serve(async (istek) => {
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const gun = new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
-  const { data: satirlar } = await db.from('iplan_kullanim').select('cihaz, sayi').eq('gun', gun);
-  const toplam = (satirlar ?? []).reduce((t: number, r: any) => t + r.sayi, 0);
-  const kullanilan = (satirlar ?? []).find((r: any) => r.cihaz === cihaz)?.sayi ?? 0;
-  if (kullanilan >= CIHAZ_SINIRI || toplam >= TOPLAM_SINIR) return yanit({ hata: 'sinir', kalan: 0 }, 429);
-  // Ses yazısını düzeltme: ayrı, kısa istek; o da günlük sayaca 1 sayılır.
-  if (typeof govde?.duzelt === 'string') {
+  const duzMu = typeof govde?.duzelt === 'string';
+  // Sayaç istekten ÖNCE ve tek adımda artar (aynı anda gelen istekler birbirini ezmez)
+  const { data: say, error: sayHata } = await db.rpc('iplan_say', { c: cihaz, g: gun, duz: duzMu });
+  if (sayHata || !say) { console.error('sayac', sayHata); return yanit({ hata: 'yapay-zeka' }, 502); }
+  if (say.red) return yanit({ hata: 'yogun' }, 503);
+  // Ses yazısını düzeltme: ayrı, kısa istek; kendi hakkı var, soru hakkından düşmez.
+  if (duzMu) {
     const metin = govde.duzelt.trim().slice(0, MESAJ_UZUNLUGU);
     if (!metin) return yanit({ hata: 'bicim' }, 400);
+    if (say.sayi > DUZELT_SINIRI) return yanit({ metin });
     const ipuclari = (Array.isArray(govde?.ipuclari) ? govde.ipuclari : []).filter((x: unknown) => typeof x === 'string').slice(0, 50).map((x: string) => x.slice(0, 40));
     const sonuc = await duzelt(metin, ipuclari);
-    await db.from('iplan_kullanim').upsert({ cihaz, gun, sayi: kullanilan + 1 });
-    return yanit({ metin: sonuc && sonuc.length < metin.length * 2 + 40 ? sonuc : metin });
+    const uygun = sonuc && sonuc.length < metin.length * 2 + 40 && ayniGunler(metin, sonuc);
+    return yanit({ metin: uygun ? sonuc : metin });
   }
+  if (say.sayi > CIHAZ_SINIRI) return yanit({ hata: 'sinir', kalan: 0 }, 429);
+  if (say.yeni && say.toplam > YENI_TOPLAM_SINIR) return yanit({ hata: 'yogun' }, 503);
 
   const sistemMetni = `${SISTEM}\n\nOZET:\n${ozet}`;
   const govdeMetni = JSON.stringify({
@@ -173,7 +184,7 @@ Deno.serve(async (istek) => {
       } catch { sonHata = `${y.ad}: zaman-asimi`; }
     }
   }
-  if (!ham) return yanit({ hata: 'yapay-zeka', ayrinti: sonHata }, 502);
+  if (!ham) { console.error('yapay-zeka', sonHata); return yanit({ hata: 'yapay-zeka' }, 502); }
   let metin = ham;
   let eylemler: unknown[] = [];
   try {
@@ -183,8 +194,5 @@ Deno.serve(async (istek) => {
   } catch { /* düz yazı olarak gösterilir */ }
   if (!metin) return yanit({ hata: 'bos' }, 502);
 
-  const sayac = db.from('iplan_kullanim').upsert({ cihaz, gun, sayi: kullanilan + 1 }).then(() => {});
-  // deno-lint-ignore no-explicit-any
-  if (typeof (globalThis as any).EdgeRuntime !== 'undefined') (globalThis as any).EdgeRuntime.waitUntil(sayac); else await sayac;
-  return yanit({ cevap: metin, eylemler, kalan: CIHAZ_SINIRI - kullanilan - 1 });
+  return yanit({ cevap: metin, eylemler, kalan: Math.max(0, CIHAZ_SINIRI - say.sayi) });
 });

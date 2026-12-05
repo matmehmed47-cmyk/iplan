@@ -435,3 +435,6 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 .saat-kutu.kucuk .sk-kutu { width: 46px; height: 40px; font-size: 18px; border-radius: 10px; }
 .saat-kutu.kucuk .sk-iki { font-size: 18px; }
 .saat-kutu.gizli { display: none; }
+.onay-kart.geri-alindi { opacity: .55; }
+.onay-not { font-size: 13px; color: var(--soluk); padding: 6px 2px 2px; font-weight: 700; }
+.verki-geri { margin-top: 8px; width: 100%; padding: 10px; border-radius: 12px; background: var(--zemin2); font-weight: 800; font-size: 14px; }

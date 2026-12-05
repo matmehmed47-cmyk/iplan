@@ -872,7 +872,7 @@
   // =====================================================================
   const VERKI_ADRES = 'https://gdvkpezwxlyhlueihiqv.supabase.co/functions/v1/iplan-verki';
   const VERKI_ANAHTAR = 'sb_publishable_BR84w6rXInIsB82M6psoWg_GlTH8dGi';
-  const VERKI_ORNEK = ['Yarın saat 3\'te dişçi randevum var', 'Bugün ne yapmam lazım?', 'Bu hafta nasıl gittim?', 'Bugünkü işleri cumaya aktar'];
+  const VERKI_ORNEK = ['Yarın saat 3\'te dişçi randevum var', 'Bugün ne yapmam lazım?', 'Jenny\'yi cumartesiye al, 10 dakika olsun', '2 gün hastayım, ara ver'];
   let verkiBekliyor = false;
   let verkiTaslak = '';
 
@@ -888,17 +888,21 @@
       }));
       if (isler.length || i === 0) gunler.push({ tarih: g, gun: M.GUNLER[M.haftaGunu(g)], ...(i === 0 ? { bugun: true } : {}), isler });
     }
-    const p = v.planlar.find((x) => x.aktif) || v.planlar[0];
     const hp = M.haftaPuani(v, d);
     return {
       hitap: hitap(),
       bugun: d, bugunGun: M.GUNLER[M.haftaGunu(d)], saat: M.saatStr(Date.now()),
       gunler,
       bekleyenler: M.kalanlar(v).map((o) => ({ id: o.id, ad: M.isAdi(v, o), aslindaTarih: o.asil })),
-      plan: p ? { ad: p.ad, gorevler: p.gorevler.map((g) => ({ ad: g.ad, dk: g.dk, gunler: (g.gunler || []).map((i) => M.GUNLER[i]) })) } : null,
+      planlar: v.planlar.map((pl) => ({ id: pl.id, ad: pl.ad, simge: pl.simge, aktif: pl.aktif, gorevler: pl.gorevler.map((g) => ({ id: g.id, ad: g.ad, dk: g.dk, gunler: (g.gunler || []).map((i) => GUN_KISA[i]) })) })),
+      ayarlar: { ogle: v.ayar.ogle, aksam: v.ayar.aksam, eveDk: v.ayar.eveDk, gunlukSinir: v.ayar.gunlukSinir, ozet: v.ayar.ozet ? 'acik' : 'kapali' },
+      eveGeldiBugun: !!(v.eve && v.eve.tarih === d),
+      hatirlatmalar: v.notlar.filter((n) => n.tekrar !== 'yok' || n.tarih >= M.gunEkle(d, 15)).slice(0, 40).map((n) => ({ id: n.id, ad: n.baslik, ilkTarih: n.tarih, saat: n.saat || undefined, tekrar: n.tekrar })),
+      ekran,
       seri: M.seri(v, d), buHafta: { yapilanGun: hp.girdi, isGunu: hp.gun },
       ara: v.ara ? { neden: v.ara.neden, bitis: v.ara.bit } : null,
       durumlar: 'bekliyor=yapılmadı henüz, yapildi=yaptı, kisa=kısa yaptı, yapilmadi=yapmadım dedi',
+      aciklama: 'gunler: son 3 gün ve önümüzdeki 2 hafta; hatirlatmalar: tekrarlı ve daha ileri tarihli hatırlatmaların ana kaydı (id ile düzenlenir/silinir)',
     };
   }
 
@@ -912,29 +916,135 @@
     const o = M.ornek(v, id);
     return o && o.tarih == null ? { tur: 'is', o, d: bugun(), durum: o.durum, anahtar: o.id } : null;
   }
-  function eylemYazi(e) {
-    if (e.tur === 'ekle') return { simge: '➕', baslik: e.baslik, alt: `${gunAdi(e.tarih)}${e.saat ? ' · ⏰ ' + e.saat : ' · saat yok'}${e.tekrar !== 'yok' ? ' · ' + TEKRAR_AD[e.tekrar] : ''}` };
-    const x = verkiBul(e.id);
-    const ad = x ? (x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik) : null;
-    if (!ad) return null;
-    if (e.tur === 'aktar') return { simge: '➡️', baslik: ad, alt: `${x.o && x.o.tarih == null ? 'Bekleyen iş' : gunAdi(x.d)} → ${gunAdi(e.hedef)}` };
-    return { simge: e.durum === 'yapildi' ? '✅' : '✕', baslik: ad, alt: e.durum === 'yapildi' ? 'Yaptım diye işaretle' : 'Yapmadım diye işaretle' };
+  const GUN_KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  const TARIH_RE = /^\d{4}-\d{2}-\d{2}$/, SAAT_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+  /** "n123|2026-12-05" ya da "n123" → hatırlatma ve günü. */
+  function notBul(id) {
+    const [nid, gun] = String(id || '').split('|');
+    const n = v.notlar.find((x) => x.id === nid);
+    return n ? { n, gun: TARIH_RE.test(gun || '') ? gun : null } : null;
   }
-  function eylemUygula(e) {
-    if (e.tur === 'ekle') { v.notlar.push({ id: M.kimlik('n'), baslik: e.baslik, tarih: e.tarih, saat: e.saat, tekrar: e.tekrar, aciklama: '', istisna: [], hatirlat: true }); return true; }
-    const x = verkiBul(e.id);
-    if (!x) return false;
-    if (e.tur === 'aktar') { if (x.tur === 'is') M.tasi(v, x.o.id, e.hedef); else notTasi(x.n, x.d, e.hedef); return true; }
-    if (x.tur === 'is') M.isaretle(v, x.o.id, e.durum, bugun());
-    else v.notBitti[`${x.n.id}|${x.d}`] = e.durum === 'yapildi' ? true : 'atla';
-    return true;
+  /** Plan id'si ya da adıyla (yeni kurulanlar için) plan bulur. */
+  function planBul(id, yeniler) {
+    const k = String(id || '').trim().toLocaleLowerCase('tr');
+    return M.plan(v, id) || yeniler[k] || v.planlar.find((p) => p.ad.toLocaleLowerCase('tr') === k) || (v.planlar.length === 1 && !k ? v.planlar[0] : null);
   }
-  function verkiOnay(m, evet) {
-    degistir(() => {
-      if (evet) m.sonuc = m.eylemler.map((e) => (eylemUygula(e) ? 'tamam' : 'yok'));
-      else m.sonuc = m.eylemler.map(() => 'iptal');
-    }, evet ? 'Tamam, yaptım ✓' : 'Vazgeçildi', evet);
-    verkiAlta();
+  const isAd = (x) => (x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik);
+
+  /** Verki'nin istediği tek bir işlemi uygular; yapılanı anlatan kısa satır döndürür (yapamazsa null). */
+  function verkiUygula(e, yeniler) {
+    switch (e.tur) {
+      case 'ekle': {
+        if (!e.baslik || !TARIH_RE.test(e.tarih)) return null;
+        const saat = SAAT_RE.test(e.saat) ? e.saat : null;
+        const tekrar = ['gun', 'hafta', 'ay'].includes(e.tekrar) ? e.tekrar : 'yok';
+        v.notlar.push({ id: M.kimlik('n'), baslik: e.baslik, tarih: e.tarih, saat, tekrar, aciklama: '', istisna: [], hatirlat: true });
+        return ['➕', `${e.baslik} · ${gunAdi(e.tarih)}${saat ? ' ' + saat : ''}${tekrar !== 'yok' ? ' · ' + TEKRAR_AD[tekrar] : ''}`];
+      }
+      case 'notDegistir': {
+        const b = notBul(e.id); if (!b) return null;
+        const n = b.n;
+        if (e.baslik) n.baslik = e.baslik;
+        if (TARIH_RE.test(e.tarih)) n.tarih = e.tarih;
+        if (e.saat === 'yok') n.saat = null; else if (SAAT_RE.test(e.saat)) n.saat = e.saat;
+        if (['yok', 'gun', 'hafta', 'ay'].includes(e.tekrar)) n.tekrar = e.tekrar;
+        return ['✏️', `${n.baslik} · ${gunAdi(n.tarih)}${n.saat ? ' ' + n.saat : ''}${n.tekrar !== 'yok' ? ' · ' + TEKRAR_AD[n.tekrar] : ''}`];
+      }
+      case 'sil': {
+        const b = notBul(e.id);
+        if (b) {
+          if (e.kapsam === 'sadeceBuGun' && b.n.tekrar !== 'yok' && b.gun) { b.n.istisna = [...(b.n.istisna || []), b.gun]; return ['🗑️', `${b.n.baslik} · sadece ${gunAdi(b.gun)}`]; }
+          v.notlar = v.notlar.filter((x) => x !== b.n);
+          for (const k of Object.keys(v.notBitti)) if (k.startsWith(b.n.id + '|')) delete v.notBitti[k];
+          return ['🗑️', `${b.n.baslik} silindi`];
+        }
+        const x = verkiBul(e.id); if (!x || x.tur !== 'is') return null;
+        M.birak(v, x.o.id);
+        return ['🗑️', `${isAd(x)} · ${gunAdi(x.d)} bırakıldı`];
+      }
+      case 'aktar': {
+        if (!TARIH_RE.test(e.hedef)) return null;
+        const x = verkiBul(e.id); if (!x) return null;
+        if (x.tur === 'is') M.tasi(v, x.o.id, e.hedef); else notTasi(x.n, x.d, e.hedef);
+        return ['➡️', `${isAd(x)} → ${gunAdi(e.hedef)}`];
+      }
+      case 'isaretle': {
+        const x = verkiBul(e.id); if (!x || !['yapildi', 'kisa', 'yapilmadi', 'bekliyor'].includes(e.durum)) return null;
+        if (x.tur === 'is') M.isaretle(v, x.o.id, e.durum, bugun());
+        else { const k = `${x.n.id}|${x.d}`; if (e.durum === 'bekliyor') delete v.notBitti[k]; else v.notBitti[k] = e.durum === 'yapilmadi' ? 'atla' : true; }
+        return [{ yapildi: '✅', kisa: '🌤️', yapilmadi: '✕', bekliyor: '↩️' }[e.durum], `${isAd(x)} · ${{ yapildi: 'yapıldı', kisa: 'kısa yapıldı', yapilmadi: 'yapılmadı', bekliyor: 'işaret kaldırıldı' }[e.durum]}`];
+      }
+      case 'plan': {
+        if (e.islem === 'yeni') {
+          if (!e.ad) return null;
+          const p = M.planEkle(v, { ad: e.ad.slice(0, 40), simge: e.simge || '⭐', renk: RENKLER[v.planlar.length % RENKLER.length], gorevler: [] }, bugun());
+          yeniler[e.ad.toLocaleLowerCase('tr')] = p;
+          return ['⭐', `Yeni plan: ${p.simge} ${p.ad}`];
+        }
+        const p = planBul(e.planId, yeniler); if (!p) return null;
+        if (e.islem === 'sil') {
+          v.planlar = v.planlar.filter((x) => x.id !== p.id);
+          for (const k of Object.keys(v.ornekler)) if (v.ornekler[k].planId === p.id) delete v.ornekler[k];
+          return ['🗑️', `${p.ad} planı silindi`];
+        }
+        if (e.islem === 'durdur') { p.aktif = false; return ['⏸️', `${p.ad} durduruldu`]; }
+        if (e.islem === 'baslat') { p.aktif = true; if (bugun() < p.baslangic) p.baslangic = bugun(); return ['▶️', `${p.ad} yeniden başladı`]; }
+        if (e.islem === 'adDegistir') { if (e.ad) p.ad = e.ad.slice(0, 40); if (e.simge) p.simge = e.simge; return ['✏️', `Plan adı: ${p.simge} ${p.ad}`]; }
+        return null;
+      }
+      case 'planGorev': {
+        const p = planBul(e.planId, yeniler); if (!p) return null;
+        const taslak = JSON.parse(JSON.stringify(p));
+        const gunler = (e.gunler || []).map((g) => GUN_KISA.indexOf(g)).filter((i) => i >= 0);
+        const gunYazi = (gs) => gs.map((i) => GUN_KISA[i]).join(', ');
+        if (e.islem === 'ekle') {
+          if (!e.ad || !gunler.length) return null;
+          taslak.gorevler.push({ ad: e.ad, dk: e.dk || 15, gunler, aciklama: '' });
+          M.planGuncelle(v, p.id, taslak, bugun());
+          return ['📋', `${p.ad}: ${e.ad} eklendi · ${gunYazi(gunler)} · ${e.dk || 15} dk`];
+        }
+        const g = taslak.gorevler.find((x) => x.id === e.gorevId) || taslak.gorevler.find((x) => x.ad.toLocaleLowerCase('tr') === String(e.gorevId || e.ad).toLocaleLowerCase('tr'));
+        if (!g) return null;
+        if (e.islem === 'sil') {
+          if (taslak.gorevler.length < 2) { taslak.gorevler = []; } else taslak.gorevler = taslak.gorevler.filter((x) => x !== g);
+          M.planGuncelle(v, p.id, taslak, bugun());
+          return ['🗑️', `${p.ad}: ${g.ad} programdan çıkarıldı`];
+        }
+        if (e.ad) g.ad = e.ad;
+        if (e.dk > 0) g.dk = e.dk;
+        if (gunler.length) g.gunler = gunler;
+        M.planGuncelle(v, p.id, taslak, bugun());
+        return ['📋', `${p.ad}: ${g.ad} · ${gunYazi(g.gunler)} · ${g.dk} dk`];
+      }
+      case 'ara': {
+        if (e.islem === 'bitir') { if (!v.ara) return null; const a = v.ara; v.ara = null; v.aradanDondu = { neden: a.neden, tarih: bugun() }; return ['▶️', 'Ara bitti, programa dönüldü']; }
+        const bas = TARIH_RE.test(e.bas) ? e.bas : bugun();
+        const bit = TARIH_RE.test(e.bit) && e.bit >= bas ? e.bit : null;
+        const neden = ['hasta', 'tatil'].includes(e.neden) ? e.neden : 'diger';
+        v.ara = { neden, bas, bit, notSus: false };
+        return ['⏸️', `${neden === 'hasta' ? 'Hastalık arası' : neden === 'tatil' ? 'Tatil arası' : 'Ara'} · ${gunAdi(bas)}${bit ? ' – ' + gunAdi(bit) : ''}`];
+      }
+      case 'ayar': {
+        const d = String(e.deger || '').trim();
+        if ((e.anahtar === 'ogle' || e.anahtar === 'aksam') && SAAT_RE.test(d)) { v.ayar[e.anahtar] = d; return ['⚙️', `${e.anahtar === 'ogle' ? 'Gün içi' : 'Akşam'} hatırlatma: ${d}`]; }
+        if (e.anahtar === 'eveDk') { const n = parseInt(d, 10); if (n >= 5 && n <= 180) { v.ayar.eveDk = n; return ['⚙️', `Eve geldim: ${n} dk sonra`]; } }
+        if (e.anahtar === 'gunlukSinir') { const n = parseInt(d, 10); if (n >= 1 && n <= 10) { v.ayar.gunlukSinir = n; return ['⚙️', `Günlük sınır: ${n} iş`]; } }
+        if (e.anahtar === 'ozet') { const ac = !/kapa|hay|false|0/i.test(d); v.ayar.ozet = ac; return ['⚙️', `Gün içi özet ${ac ? 'açık' : 'kapalı'}`]; }
+        return null;
+      }
+      case 'eveGeldim': v.eve = { tarih: bugun(), zaman: Date.now() }; return ['🏠', `Hoş geldin · ${v.ayar.eveDk} dk sonra hatırlatacağım`];
+      default: return null;
+    }
+  }
+  /** Verki'nin son yaptıklarını geri alır (sohbet kalır). */
+  function verkiGeriAl(i) {
+    const m = (v.verki || [])[i];
+    if (!m || !m.once) return;
+    const sohbet = v.verki;
+    v = JSON.parse(m.once);
+    v.verki = sohbet;
+    m.geriAlindi = true; delete m.once;
+    kaydet(); ciz(); yudum('Geri alındı');
   }
 
   function verkiAlta() { setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 30); }
@@ -957,7 +1067,7 @@
         signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
       });
       const j = await r.json().catch(() => ({}));
-      if (r.ok && j.cevap) { const ey = (j.eylemler || []).filter((e) => eylemYazi(e)); cevap = { rol: 'verki', metin: j.cevap, eylemler: ey, gorunum: ey.map(eylemYazi), kalan: j.kalan }; }
+      if (r.ok && j.cevap) cevap = { rol: 'verki', metin: j.cevap, islemler: Array.isArray(j.eylemler) ? j.eylemler : [], kalan: j.kalan };
       else if (r.status === 429) cevap = { rol: 'verki', hata: true, metin: `Bugünlük soru hakkın doldu${hitap() ? ' ' + hitap() : ''}. Yarın yine konuşalım 🦉` };
       else if (r.status === 404) cevap = { rol: 'verki', hata: true, metin: 'Ben henüz tam kurulmadım. Çok yakında buradayım 🦉' };
       else cevap = { rol: 'verki', hata: true, metin: 'Şu an cevap veremedim. Birazdan tekrar dener misin?' };
@@ -965,10 +1075,27 @@
       cevap = { rol: 'verki', hata: true, metin: 'İnternete bağlanamadım. Bağlantını kontrol edip tekrar dener misin?' };
     }
     verkiBekliyor = false;
+    let hedefEkran = null;
+    if (cevap.islemler && cevap.islemler.length) {
+      const once = JSON.stringify({ ...v, verki: [] });
+      const yeniler = {};
+      const yapilan = [];
+      for (const e of cevap.islemler) {
+        if (e.tur === 'git') { if (['ana', 'bugun', 'takvim', 'plan', 'hafta', 'ayarlar', 'verki'].includes(e.ekran)) hedefEkran = e.ekran; continue; }
+        try { const y = verkiUygula(e, yeniler); if (y) yapilan.push(y); } catch (err) { console.error(err); }
+      }
+      if (yapilan.length) {
+        for (const m of v.verki) delete m.once; // yalnız son değişiklik geri alınır
+        cevap.yapilan = yapilan; cevap.once = once;
+      } else if (!hedefEkran && cevap.islemler.some((e) => e.tur !== 'git')) cevap.metin += '\n(Bunu uygulamada bulamadım, bir daha söyler misin?)';
+    }
+    delete cevap.islemler;
     v.verki = [...v.verki, cevap].slice(-40);
     kaydet();
+    if (hedefEkran && hedefEkran !== 'verki') { git(hedefEkran); yudum('🦉 ' + cevap.metin.split('\n')[0].slice(0, 60)); return; }
     if (ekran === 'verki') { ciz(); verkiAlta(); }
     else yudum('🦉 Verki cevap verdi');
+    if (cevap.yapilan) yudum(`✓ ${cevap.yapilan.length > 1 ? cevap.yapilan.length + ' değişiklik yapıldı' : 'Yapıldı'}`, () => verkiGeriAl(v.verki.length - 1));
   }
 
   // ---------- ses: söylenen yazı kutuya düşer, gönderme kullanıcıda ----------
@@ -1048,7 +1175,7 @@
       sayfa.append(h('div', { class: 'verki-giris' },
         h('div', { class: 'verki-yuz' }, '🦉'),
         h('b', {}, `Merhaba${hitap() ? ' ' + hitap() : ''}, ben Verki.`),
-        h('p', {}, 'Bana yazarak ya da 🎤 ile konuşarak iş ekletebilir, programını sorabilirsin. Bir şey değiştirmeden önce hep sana soracağım.'),
+        h('p', {}, 'Bana yazarak ya da 🎤 ile söyle: ekleyeyim, düzelteyim, sileyim, taşıyayım, planını ya da ayarları değiştireyim. Dediğini hemen yaparım; beğenmezsen ↩️ Geri al.'),
         h('div', { class: 'verki-ornekler' }, ...VERKI_ORNEK.map((o) => h('button', { type: 'button', onclick: () => verkiGonder(o) }, o)))));
     }
     const akis = h('div', { class: 'verki-akis' });
@@ -1056,18 +1183,12 @@
       if (m.rol === 'kullanici') { akis.append(h('div', { class: 'balon ben' }, m.metin)); continue; }
       const b = h('div', { class: `balon o${m.hata ? ' hata' : ''}` }, h('span', { class: 'balon-yuz' }, '🦉'), h('div', {}, m.metin));
       akis.append(b);
-      if (m.eylemler && m.eylemler.length) {
-        const kart = h('div', { class: 'onay-kart' });
-        m.eylemler.forEach((e, i) => {
-          const y = (m.gorunum && m.gorunum[i]) || eylemYazi(e) || { simge: '❔', baslik: 'Bulunamadı', alt: '' };
-          const s = m.sonuc && m.sonuc[i];
-          kart.append(h('div', { class: `onay-satir${s ? ' ' + s : ''}` }, h('span', { class: 'onay-simge' }, y.simge),
-            h('div', {}, h('b', {}, y.baslik), h('small', {}, y.alt)),
-            s ? h('span', { class: 'onay-durum' }, { tamam: '✓', iptal: 'vazgeçildi', yok: 'bulunamadı' }[s]) : null));
-        });
-        if (!m.sonuc) kart.append(h('div', { class: 'onay-dugmeler' },
-          h('button', { type: 'button', class: 'dugme sade', onclick: () => verkiOnay(m, false) }, 'Vazgeç'),
-          h('button', { type: 'button', class: 'dugme', onclick: () => verkiOnay(m, true) }, m.eylemler.length > 1 ? `Onayla (${m.eylemler.length})` : 'Onayla')));
+      if (m.yapilan && m.yapilan.length) {
+        const i = mesajlar.indexOf(m);
+        const kart = h('div', { class: `onay-kart${m.geriAlindi ? ' geri-alindi' : ''}` },
+          ...m.yapilan.map(([simge, yazi]) => h('div', { class: 'onay-satir' }, h('span', { class: 'onay-simge' }, simge), h('div', {}, h('b', {}, yazi)))),
+          m.geriAlindi ? h('div', { class: 'onay-not' }, '↩️ Geri alındı')
+            : m.once ? h('button', { type: 'button', class: 'verki-geri', onclick: () => verkiGeriAl(i) }, '↩️ Geri al') : null);
         akis.append(kart);
       }
     }

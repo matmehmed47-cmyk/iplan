@@ -17,7 +17,7 @@ test('tarih yardımcıları', () => {
 test('Open English haftası doğru dağılıyor', () => {
   const v = kur();
   const adlar = [0, 1, 2, 3, 4, 5, 6].map((i) => M.gunIsleri(v, M.gunEkle(PZT, i)).map((o) => o.gorevId).join());
-  assert.deepEqual(adlar, ['canli', 'unite,tekrar', 'canli', 'unite,okuma,jenny', 'canli', 'unite,tekrar', '']);
+  assert.deepEqual(adlar, ['canli', 'unite,tekrar', 'canli', 'unite,okuma,jenny', 'canli', 'unite,tekrar', 'unite']);
 });
 
 test('işaretleme, kota ve aylık sayaç', () => {
@@ -25,7 +25,7 @@ test('işaretleme, kota ve aylık sayaç', () => {
   M.isaretle(v, `oe|canli|${PZT}`, 'yapildi', PZT);
   M.isaretle(v, 'oe|unite|2026-12-08', 'kisa', '2026-12-08');
   const k = M.haftaKota(v, v.planlar[0], '2026-12-08');
-  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 3, 0.5], ['tekrar', 2, 0], ['okuma', 1, 0], ['jenny', 1, 0]]);
+  assert.deepEqual(k.map((x) => [x.gorev.id, x.hedef, x.yapilan]), [['canli', 3, 1], ['unite', 4, 0.5], ['tekrar', 2, 0], ['okuma', 1, 0], ['jenny', 1, 0]]);
   assert.equal(M.aylikSayac(v, v.planlar[0], v.planlar[0].gorevler[0], PZT).kullanilan, 1);
   // canlı ders kısa yapılamaz → yapıldı sayılır
   M.isaretle(v, 'oe|canli|2026-12-09', 'kisa', '2026-12-09');
@@ -136,6 +136,10 @@ test('eski birleşik Open English planı ikiye bölünür, geçmiş korunur', ()
   assert.deepEqual(M.gunIsleri(v, '2026-12-10').map((o) => o.gorevId), ['unite', 'okuma', 'jenny']);
   assert.ok(!M.gunIsleri(v, '2026-12-03').some((o) => o.gorevId === 'unite')); // geçmiş Perşembe değişmez
   assert.equal(M.uniteGunEkle(v, '2026-12-09'), false);
+  assert.equal(M.unitePazar(v, '2026-12-09'), true);
+  assert.deepEqual(M.gunIsleri(v, '2026-12-13').map((o) => o.gorevId), ['unite']);
+  assert.ok(!M.gunIsleri(v, '2026-12-03').some((o) => o.gorevId === 'unite')); // aynı gün iki değişiklik: geçmiş yine eski
+  assert.deepEqual(M.gunIsleri(v, '2026-12-06').map((o) => o.gorevId), []); // geçmiş Pazar boş kalır
   assert.equal(M.ornek(v, 'oe|unite|2026-12-08').durum, 'yapildi');
 });
 

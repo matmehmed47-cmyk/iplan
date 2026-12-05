@@ -1278,6 +1278,7 @@
     if (params.has('demo')) demoVeri();
     M.oeBol(v, bugun());
     M.uniteGunEkle(v, bugun());
+    M.unitePazar(v, bugun());
     sohbetiTemizle(); // her açılışta Verki temiz başlar
     tazele();
     surumDenetle();

@@ -46,7 +46,7 @@
   });
   /** İki parçalı işler ayrı ayrı: birini yapıp diğerini aktarabilesin. */
   M.OE_BOLUNMUS = [
-    { id: 'unite', ad: 'Ünite dersi', dk: 15, gunler: [1, 3, 5], aciklama: 'Sıradaki dersi bitir.' },
+    { id: 'unite', ad: 'Ünite dersi', dk: 15, gunler: [1, 3, 5, 6], aciklama: 'Sıradaki dersi bitir.' },
     { id: 'tekrar', ad: 'Sesli tekrar', dk: 5, gunler: [1, 5], aciklama: 'Ünite dersindeki cümleleri 3-5 dakika sesli söyle.' },
     { id: 'okuma', ad: 'Haber metni', dk: 10, gunler: [3], aciklama: 'Seviyene uygun bir haber metni oku, soruları çöz.' },
     { id: 'jenny', ad: 'Jenny ile sohbet', dk: 5, gunler: [3], aciklama: '2-3 dakika Jenny ile haber metnindeki kelimelerle sohbet et.' },
@@ -77,6 +77,18 @@
     const u = p && p.gorevler.find((g) => g.id === 'unite');
     if (!u || u.gunler.includes(3) || u.gunler.join() !== '1,5') return false; // kendisi değiştirdiyse dokunma
     M.planGuncelle(v, 'oe', { ...p, gorevler: p.gorevler.map((g) => (g.id === 'unite' ? { ...g, gunler: [1, 3, 5] } : g)) }, bugun);
+    return true;
+  };
+
+  /** 5 Aralık 2026: ünite dersi Pazar da (haftada 4 gün). Pazar yapılırsa seri uzar, yapılmazsa bozulmaz. Bir kez uygulanır. */
+  M.unitePazar = (v, bugun) => {
+    v.gocler = v.gocler || {};
+    if (v.gocler.unitePazar) return false;
+    v.gocler.unitePazar = true;
+    const p = M.plan(v, 'oe');
+    const u = p && p.gorevler.find((g) => g.id === 'unite');
+    if (!u || u.gunler.includes(6) || u.gunler.join() !== '1,3,5') return false; // kendisi değiştirdiyse dokunma
+    M.planGuncelle(v, 'oe', { ...p, gorevler: p.gorevler.map((g) => (g.id === 'unite' ? { ...g, gunler: [1, 3, 5, 6] } : g)) }, bugun);
     return true;
   };
 
@@ -361,7 +373,7 @@
         if (!o) k.baslangic = bugun;
         else {
           if (o.baslangic) k.baslangic = o.baslangic;
-          if (o.gunler.join() !== k.gunler.join()) k.degisim = { tarih: bugun, eski: [...o.gunler] };
+          if (o.gunler.join() !== k.gunler.join()) k.degisim = { tarih: bugun, eski: o.degisim && o.degisim.tarih === bugun ? o.degisim.eski : [...o.gunler] }; // aynı gün iki değişiklik: en eski düzen korunur
           else if (o.degisim) k.degisim = o.degisim;
         }
         return k;

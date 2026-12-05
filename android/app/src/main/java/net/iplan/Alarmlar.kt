@@ -15,6 +15,7 @@ object Alarmlar {
     private const val DOSYA = "alarmlar.json"
     private const val BITEN = "bitenler.txt"
     private const val OLAY = "olaylar.json"
+    private const val GOSTERILEN = "gosterilen.txt"
     private val kilit = Any()
 
     private fun pi(c: Context, a: JSONObject, bayrak: Int = PendingIntent.FLAG_UPDATE_CURRENT): PendingIntent? {
@@ -37,6 +38,7 @@ object Alarmlar {
         if (f.exists()) try { iptal(c, JSONArray(f.readText())) } catch (_: Exception) {}
         f.writeText(json)
         File(c.filesDir, BITEN).delete()
+        File(c.filesDir, GOSTERILEN).delete()
         planla(c, JSONArray(json))
     }
 
@@ -55,9 +57,11 @@ object Alarmlar {
             val zaman = a.getLong("zaman")
             if (zaman <= simdi) continue
             val p = pi(c, a) ?: continue
+            // Saati olan işler çalar saat türüyle (telefon hiç ertelemez); özetler sessiz tam alarmla (saat simgesi kalabalık olmasın).
+            val saatli = a.optString("tur") in setOf("is", "not", "eve")
             try {
-                // Çalar saat türü: telefon bunu uyku modunda bile ertelemez (Tecno/HiOS pil tasarrufu dahil).
-                if (tam) am.setAlarmClock(AlarmManager.AlarmClockInfo(zaman, acilis(c)), p)
+                if (tam && saatli) am.setAlarmClock(AlarmManager.AlarmClockInfo(zaman, acilis(c)), p)
+                else if (tam) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, p)
                 else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, p)
             } catch (_: SecurityException) {
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, zaman, p)
@@ -79,6 +83,36 @@ object Alarmlar {
             .put("baslik", "Arka planda da çalışıyorum 🎉").put("metin", "Uygulama kapalıyken bile hatırlatmaların zamanında gelecek.")
             .put("ids", JSONArray()).put("eylemler", JSONArray())
         planla(c, JSONArray().put(a))
+    }
+
+    /** Gelen (ya da bilerek susturulan) her bildirimi not eder: gelmeyenleri sonra sayabilmek için. */
+    fun gosterildi(c: Context, id: Int) = synchronized(kilit) { File(c.filesDir, GOSTERILEN).appendText("$id\n") }
+
+    /** Son 2 günde zamanı geçtiği hâlde hiç gelmeyen hatırlatma sayısı (telefon uygulamayı kapattıysa olur). */
+    fun kacanlar(c: Context): Int = synchronized(kilit) {
+        val f = File(c.filesDir, DOSYA)
+        if (!f.exists()) return@synchronized 0
+        val gelen = File(c.filesDir, GOSTERILEN).let { if (it.exists()) it.readLines().toSet() else emptySet() }
+        val simdi = System.currentTimeMillis()
+        val liste = try { JSONArray(f.readText()) } catch (_: Exception) { return@synchronized 0 }
+        (0 until liste.length()).map { liste.getJSONObject(it) }.count {
+            val z = it.optLong("zaman"); it.optString("tur") != "deneme" &&
+                z < simdi - 3 * 60_000 && z > simdi - 48 * 3600_000 && !gelen.contains(it.optInt("id").toString())
+        }
+    }
+
+    /** Bildirimden "Yarına aktar": uygulama açılmasa da yarın aynı saatte yine hatırlatsın. */
+    fun yarinaKur(c: Context, nid: Int) = synchronized(kilit) {
+        val f = File(c.filesDir, DOSYA)
+        val liste = try { JSONArray(f.readText()) } catch (_: Exception) { return@synchronized }
+        for (k in 0 until liste.length()) {
+            val a = liste.getJSONObject(k)
+            if (a.optInt("id") != nid || a.optString("tur") !in setOf("is", "not")) continue
+            val yeni = JSONObject(a.toString()).put("id", ((nid.toLong() * 31 + 7) % 2_000_000_000 + 1).toInt()).put("zaman", a.getLong("zaman") + 24 * 3600_000L)
+            liste.put(yeni); f.writeText(liste.toString())
+            planla(c, JSONArray().put(yeni))
+            return@synchronized
+        }
     }
 
     fun bitenler(c: Context): Set<String> = synchronized(kilit) {
@@ -108,6 +142,7 @@ object Alarmlar {
 class AlarmAlici : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val a = try { JSONObject(i.getStringExtra("alarm") ?: return) } catch (_: Exception) { return }
+        Alarmlar.gosterildi(c, a.optInt("id"))
         if (a.optBoolean("kosullu")) {
             // Akşam sorusu: işler bildirimden zaten yapıldıysa sorma
             val ids = a.optJSONArray("ids") ?: JSONArray()
@@ -123,6 +158,7 @@ class EylemAlici : BroadcastReceiver() {
         val tur = i.getStringExtra("tur") ?: return
         val ids = try { JSONArray(i.getStringExtra("ids") ?: "[]") } catch (_: Exception) { JSONArray() }
         Alarmlar.olayEkle(c, tur, ids)
+        if (tur == "yarina") Alarmlar.yarinaKur(c, i.getIntExtra("nid", 0))
         Bildirim.kapat(c, i.getIntExtra("nid", 0))
         Bildirim.tesekkur(c, tur)
     }

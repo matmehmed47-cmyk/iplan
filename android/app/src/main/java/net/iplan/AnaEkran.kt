@@ -76,6 +76,7 @@ class AnaEkran : Activity() {
         }
         bekleyenEkran = intent?.getStringExtra("ekran")
         web.loadUrl(YEREL)
+        denemeIzle()
         Thread { Alarmlar.yenidenKur(this) }.start()
     }
 
@@ -96,6 +97,15 @@ class AnaEkran : Activity() {
     private fun yeniArayuz() {
         if (isFinishing) return
         web.evaluateJavascript("window.iplanYeniArayuz ? iplanYeniArayuz() : 'yok'") { s -> if (s == "\"yok\"") web.reload() }
+        denemeIzle()
+    }
+
+    /** Yeni indirilen ekran 20 sn içinde "açıldım" demezse (beyaz ekran) uygulamanın içindeki ekrana dön. */
+    private fun denemeIzle() {
+        if (!Arayuz.denemede(this)) return
+        web.postDelayed({
+            if (!isFinishing && Arayuz.denemede(this)) { Arayuz.geriDon(this); web.loadUrl(YEREL) }
+        }, 20_000)
     }
 
     override fun onPause() {
@@ -167,7 +177,7 @@ class AnaEkran : Activity() {
     }
     /** Kullanıcı durdurmadıysa, sessizlikte kapanan tanımayı yeniden başlatır (sürekli dinleme). */
     private fun yenidenDinle() {
-        web.postDelayed({ if (dinliyor) try { dinleyici?.startListening(sesNiyet()) } catch (_: Exception) { sesBitir("") } }, 150)
+        web.postDelayed({ if (dinliyor) try { dinleyici?.startListening(sesNiyet()) } catch (_: Exception) { sesBitir("") } }, 50)
     }
     private fun sesBitir(hata: String?) {
         dinliyor = false
@@ -208,11 +218,29 @@ class AnaEkran : Activity() {
     private fun ayarAc(i: Intent): Boolean = try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: Exception) { false }
 
     inner class Kopru {
-        @JavascriptInterface fun veriOku(): String = try { File(filesDir, "veri.json").readText() } catch (_: Exception) { "" }
-        @JavascriptInterface fun veriYaz(s: String) {
-            val gecici = File(filesDir, "veri.json.yeni"); gecici.writeText(s); gecici.renameTo(File(filesDir, "veri.json"))
+        // Dosya yoksa "", okunamazsa "!HATA" döner (web bozuk veriyi boş sanıp üzerine yazmasın diye)
+        @JavascriptInterface fun veriOku(): String {
+            val f = File(filesDir, "veri.json")
+            if (!f.exists()) return ""
+            return try { f.readText() } catch (_: Exception) { "!HATA" }
         }
+        @JavascriptInterface fun veriOnceki(): String = try { File(filesDir, "veri.onceki.json").readText() } catch (_: Exception) { "" }
+        @JavascriptInterface fun veriYaz(s: String): Boolean = try {
+            val asil = File(filesDir, "veri.json")
+            if (asil.exists()) {
+                val eski = try { asil.readText() } catch (_: Exception) { "" }
+                val saglam = try { org.json.JSONObject(eski); true } catch (_: Exception) { false }
+                // Sağlamsa bir önceki kopya olur; bozuksa silinmez, kenara alınır
+                if (saglam) File(filesDir, "veri.onceki.json").writeText(eski)
+                else asil.renameTo(File(filesDir, "veri-bozuk-${System.currentTimeMillis()}.json"))
+            }
+            val gecici = File(filesDir, "veri.json.yeni"); gecici.writeText(s)
+            if (!gecici.renameTo(asil)) { asil.writeText(s); gecici.delete() }
+            true
+        } catch (_: Exception) { false }
         @JavascriptInterface fun olaylariAl(): String = Alarmlar.olaylariAl(this@AnaEkran)
+        @JavascriptInterface fun kacanlar(): Int = Alarmlar.kacanlar(this@AnaEkran)
+        @JavascriptInterface fun acildi() = Arayuz.acildi(this@AnaEkran)
         @JavascriptInterface fun alarmlariKur(s: String) = Alarmlar.kur(this@AnaEkran, s)
 
         @JavascriptInterface fun bildirimDurum(): String {
@@ -220,7 +248,8 @@ class AnaEkran : Activity() {
             val nm = getSystemService(android.app.NotificationManager::class.java)
             val pm = getSystemService(POWER_SERVICE) as PowerManager
             return JSONObject()
-                .put("izin", izin && nm.areNotificationsEnabled())
+                .put("izin", izin && nm.areNotificationsEnabled() && (nm.getNotificationChannel(Bildirim.KANAL)?.importance ?: 1) != android.app.NotificationManager.IMPORTANCE_NONE)
+                .put("kanalKapali", nm.areNotificationsEnabled() && nm.getNotificationChannel(Bildirim.KANAL)?.importance == android.app.NotificationManager.IMPORTANCE_NONE)
                 .put("tamAlarm", Alarmlar.tamAlarmVar(this@AnaEkran))
                 .put("pil", pm.isIgnoringBatteryOptimizations(packageName))
                 .put("marka", "${Build.MANUFACTURER} ${Build.BRAND}")

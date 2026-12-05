@@ -10,6 +10,8 @@ window.Kopru = (() => {
       veriOnceki: () => (typeof A.veriOnceki === 'function' ? String(A.veriOnceki() || '') : ''),
       veriYaz: (s) => A.veriYaz(s),
       olaylariAl: () => json(A.olaylariAl(), []),
+      kacanlar: () => (typeof A.kacanlar === 'function' ? Number(A.kacanlar()) || 0 : 0),
+      acildi: () => { if (typeof A.acildi === 'function') A.acildi(); },
       alarmlariKur: (s) => A.alarmlariKur(s),
       durum: () => json(A.bildirimDurum(), {}),
       bildirimIste: () => A.bildirimIste(),

@@ -41,7 +41,7 @@ jobs:
           W=android/app/src/main/assets/www
           for s in genel oe; do
             rm -rf $W && mkdir -p $W
-            cp -r web/. $W/ && rm -rf $W/surum.json $W/tasarim
+            cp -r web/. $W/ && rm -rf $W/surum.json $W/tasarim $W/kararli
             python3 araclar/arayuz.py $W
             if [ $s = oe ]; then echo '{"oe": true}' > $W/yapi.json; else echo '{"oe": false}' > $W/yapi.json; fi
             gradle -p android assembleRelease --no-daemon -q

@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
  * Kendiliğinden güncellenen ekran.
@@ -17,7 +18,10 @@ import java.net.URL
 object Arayuz {
     /** Bu APK'nın köprü sürümü. Web tarafı daha yüksek isterse indirilmez (yeni APK gerekir). */
     const val KOPRU = 2
-    private const val SITE = "https://matmehmed47-cmyk.github.io/iplan/"
+    private const val SITE_KOK = "https://matmehmed47-cmyk.github.io/iplan/"
+    /** Open English (Hoca) sürümü en yeniyi alır; arkadaşlar yalnız "herkese yayınla" denmiş kararlı ekranı. */
+    private fun site(c: Context): String = SITE_KOK + if (oeMi(c)) "" else "kararli/"
+    private fun oeMi(c: Context): Boolean = try { JSONObject(c.assets.open("www/yapi.json").bufferedReader().readText()).optBoolean("oe") } catch (_: Exception) { false }
     private const val KLASOR = "arayuz"
     @Volatile private var son = 0L
 
@@ -59,29 +63,48 @@ object Arayuz {
         son = simdi
         Thread {
             try {
-                val j = JSONObject(String(oku(SITE + "arayuz.json?t=$simdi")))
+                val site = site(c)
+                val j = JSONObject(String(oku(site + "arayuz.json?t=$simdi")))
                 val yeniSurum = j.getString("surum")
                 if (j.optInt("kopru", 1) > KOPRU) return@Thread
                 if (yeniSurum == surum(c)) return@Thread
+                if (pref(c).getStringSet("kara", emptySet())!!.contains(yeniSurum)) return@Thread // daha önce açılmamıştı
                 val gecici = File(c.filesDir, "$KLASOR.yeni").apply { deleteRecursively(); mkdirs() }
                 val kok = gecici.canonicalPath + File.separator
                 val dosyalar = j.getJSONArray("dosyalar")
+                val iz = MessageDigest.getInstance("SHA-256")
                 for (k in 0 until dosyalar.length()) {
                     val ad = dosyalar.getString(k)
                     val hedef = File(gecici, ad)
                     if (!hedef.canonicalPath.startsWith(kok)) throw Exception("geçersiz yol")
                     hedef.parentFile?.mkdirs()
-                    hedef.writeBytes(oku(SITE + ad + "?s=" + yeniSurum))
+                    val veri = oku(site + ad + "?s=" + yeniSurum)
+                    iz.update(ad.toByteArray()); iz.update(veri)
+                    hedef.writeBytes(veri)
                 }
+                // Parmak izi tutmuyorsa (yarı eski yarı yeni dosya) paketi at; 15 dk sonra yeniden dener
+                val hesap = iz.digest().joinToString("") { "%02x".format(it) }.take(16)
+                if (hesap != yeniSurum) { gecici.deleteRecursively(); son = 0L; return@Thread }
                 val asil = File(c.filesDir, KLASOR)
                 val eski = File(c.filesDir, "$KLASOR.eski").apply { deleteRecursively() }
                 if (asil.exists()) asil.renameTo(eski)
                 if (!gecici.renameTo(asil)) { eski.renameTo(asil); return@Thread }
                 eski.deleteRecursively()
-                pref(c).edit().putString("surum", yeniSurum).apply()
+                pref(c).edit().putString("surum", yeniSurum).putString("deneme", yeniSurum).apply()
                 bitti()
             } catch (_: Exception) { /* internet yok ya da site kapalı: eskisiyle devam */ }
         }.start()
+    }
+
+    /** Yeni ekran ilk kez açılıyor mu (web "açıldım" diyene kadar deneme sayılır). */
+    fun denemede(c: Context): Boolean = pref(c).getString("deneme", null) != null
+    fun acildi(c: Context) { pref(c).edit().remove("deneme").apply() }
+    /** Yeni ekran açılamadı: sil, bu sürümü bir daha indirme, uygulamanın içindekine dön. */
+    fun geriDon(c: Context) {
+        val p = pref(c)
+        val s = p.getString("deneme", null) ?: return
+        File(c.filesDir, KLASOR).deleteRecursively()
+        p.edit().putStringSet("kara", (p.getStringSet("kara", emptySet())!! + s).toSet()).remove("surum").remove("deneme").apply()
     }
 
     /** /assets/www/... isteklerini önce indirilen klasörden, yoksa APK'nın içinden verir. yapi.json hep APK'dan gelir. */

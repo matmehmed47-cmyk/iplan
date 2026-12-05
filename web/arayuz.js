@@ -201,11 +201,19 @@
   function bildirimSorunu() {
     if (!K.telefon) return false;
     const d = K.durum();
-    return !(d.izin && d.tamAlarm);
+    return !(d.izin && d.tamAlarm && d.pil !== false);
   }
+  function bildirimSorunMetni() {
+    const d = K.durum();
+    if (d.kanalKapali) return 'Hatırlatmalar kanalı kapalı, bildirim gelmez.';
+    if (!d.izin) return 'Bildirimler kapalı, hatırlatma alamazsın.';
+    if (!d.tamAlarm) return 'Tam saatli alarm izni kapalı, hatırlatmalar gecikebilir.';
+    return 'Pil tasarrufu iPlan\'ı uyutabilir, hatırlatmalar gelmeyebilir.';
+  }
+  let kacanSayi = 0; // açılışta: zamanı geçtiği hâlde gelmeyen hatırlatma sayısı
 
   const MARKA_REHBER = {
-    tecno: { ad: 'Tecno', adimlar: ['Aşağıdaki "Otomatik başlatma" düğmesine bas.', 'Listede iPlan\'ı bul ve anahtarını aç.', 'Telefon Yöneticisi (Phone Master) açılırsa: Uygulama başlatma yönetimi → iPlan → "Otomatik başlat", "İkincil başlatma" ve "Arka planda çalış" açık olsun.', 'Son olarak son uygulamalar ekranında iPlan\'ı aşağı çekip kilitle (🔒).'] },
+    tecno: { ad: 'Tecno', adimlar: ['Aşağıdaki "Otomatik başlatma" düğmesine bas.', 'Listede iPlan\'ı bul ve anahtarını aç.', 'Telefon Yöneticisi (Phone Master) açılırsa: Uygulama başlatma yönetimi → iPlan → "Otomatik başlat", "İkincil başlatma" ve "Arka planda çalış" açık olsun.', 'Son olarak son uygulamalar ekranında iPlan\'ı aşağı çekip kilitle (🔒).', 'Phone Master\'daki "Hızlandır / Temizle" iPlan\'ı kapatır: Ayarlarından iPlan\'ı beyaz listeye (hariç tutulanlara) ekle.'] },
     infinix: null, itel: null,
     xiaomi: { ad: 'Xiaomi', adimlar: ['"Otomatik başlatma" düğmesine bas, iPlan\'ı aç.', 'Ayarlar → Uygulamalar → iPlan → Pil tasarrufu → "Kısıtlama yok" seç.', 'Son uygulamalarda iPlan\'ı aşağı çekip kilitle (🔒).'] },
     samsung: { ad: 'Samsung', adimlar: ['Ayarlar → Pil → Arka plan kullanım sınırları.', '"Hiç uyumayan uygulamalar" listesine iPlan\'ı ekle.', 'iPlan "Uyuyan uygulamalar" listesindeyse oradan çıkar.'] },
@@ -308,7 +316,8 @@
   }
 
   function seritler(sayfa) {
-    if (bildirimSorunu()) sayfa.append(h('div', { class: 'serit sari' }, h('span', { class: 'ikon' }, '🔕'), h('span', { class: 'metin' }, 'Bildirimler kapalı, hatırlatma alamazsın.'), h('button', { type: 'button', onclick: () => git('ayarlar') }, 'Aç')));
+    if (bildirimSorunu()) sayfa.append(h('div', { class: 'serit sari' }, h('span', { class: 'ikon' }, '🔕'), h('span', { class: 'metin' }, bildirimSorunMetni()), h('button', { type: 'button', onclick: () => git('ayarlar') }, 'Düzelt')));
+    else if (kacanSayi > 0) sayfa.append(h('div', { class: 'serit sari' }, h('span', { class: 'ikon' }, '⚠️'), h('span', { class: 'metin' }, `Son 2 günde ${kacanSayi} hatırlatma gelmedi. Telefon iPlan'ı kapatmış olabilir.`), h('button', { type: 'button', onclick: () => { kacanSayi = 0; git('ayarlar'); } }, 'Düzelt')));
     if (yeniSurum) sayfa.append(h('div', { class: 'serit mor' }, h('span', { class: 'ikon' }, '✨'), h('span', { class: 'metin' }, 'iPlan\'ın yeni sürümü hazır.'), h('button', { type: 'button', onclick: indir }, 'İndir')));
     if (v.aradanDondu) sayfa.append(h('div', { class: 'serit yesil' }, h('span', { class: 'ikon' }, '🌱'), h('span', { class: 'metin' }, `Tekrar hoş geldin! ${v.aradanDondu.neden === 'hasta' ? 'Geçmiş olsun. ' : ''}Programa kaldığın yerden devam.`), h('button', { type: 'button', onclick: () => { degistir(() => { v.aradanDondu = null; }); } }, 'Tamam')));
     if (v.ara) sayfa.append(araSeridi());
@@ -1425,10 +1434,12 @@
     if (params.has('demo')) demoVeri();
     for (const g of [M.oeBol, M.uniteGunEkle, M.unitePazar]) { try { g(v, bugun()); } catch (e) { console.error(e); } }
     sohbetiTemizle(); // her açılışta Verki temiz başlar
+    try { kacanSayi = K.kacanlar ? K.kacanlar() : 0; } catch (e) { kacanSayi = 0; }
     tazele();
     surumDenetle();
     if (kurtarildi) yudum('Veri dosyan bozulmuştu. Bir önceki hâline döndürdüm ✓');
     if (okunamadi) veriOkunamadi();
+    if (K.acildi) K.acildi(); // yeni indirilen ekran sorunsuz açıldı
   }
 
   // Veri dosyası bozuk ve önceki kopya da yoksa: üzerine yazmadan kullanıcıya sor

@@ -918,6 +918,7 @@
     metin = String(metin || '').trim();
     if (!metin || verkiBekliyor) return;
     if (sesDinliyor) { sesDinliyor = false; K.sesDurdur(); }
+    duzeltSira++;
     if (!v.cihaz) v.cihaz = Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
     v.verki = [...(v.verki || []), { rol: 'kullanici', metin }].slice(-40);
     verkiTaslak = ''; verkiBekliyor = true;
@@ -960,7 +961,38 @@
     if (sesDinliyor) { K.sesDurdur(); if (!K.sesCanli) { sesDinliyor = false; sesGoster(); } return; }
     sesTaban = (verkiKutu() ? verkiKutu().value : verkiTaslak).trim();
     sesDinliyor = true; sesGoster();
+    try { K.sesIpucu(JSON.stringify(sesIpuclari())); } catch (e) { /* eski sürüm */ }
     K.sesBaslat();
+  }
+  /** Tanıyıcıya ve düzelticiye ipucu: plandaki iş adları, yakın günlerin hatırlatmaları, ad. */
+  function sesIpuclari() {
+    const k = new Set(['Verki']);
+    if (v.ad) k.add(v.ad);
+    for (const p of v.planlar) for (const g of p.gorevler) k.add(g.ad);
+    for (let i = -2; i <= 14; i++) for (const n of M.gunNotlari(v, M.gunEkle(bugun(), i))) k.add(n.baslik);
+    return [...k].map((x) => String(x).replace(/[^\p{L}\p{N} '’-]/gu, '').trim()).filter(Boolean).slice(0, 50);
+  }
+  let duzeltSira = 0;
+  /** Durdurunca: yeni söylenen kısmı yapay zekâya düzelttir, kutuda göster; beğenmezse geri al. */
+  async function sesDuzelt() {
+    const ham = verkiTaslak;
+    const yeni = ham.slice(sesTaban.length).trim();
+    if (!yeni) return;
+    const sira = ++duzeltSira;
+    const k = verkiKutu(); if (k) k.classList.add('duzeltiyor');
+    let duz = '';
+    try {
+      if (!v.cihaz) v.cihaz = Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('');
+      const r = await fetch(VERKI_ADRES, { method: 'POST', headers: { 'content-type': 'application/json', apikey: VERKI_ANAHTAR },
+        body: JSON.stringify({ cihaz: v.cihaz, duzelt: yeni, ipuclari: sesIpuclari() }), signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined });
+      if (r.ok) duz = String((await r.json()).metin || '').trim();
+    } catch (e) { /* internet yoksa ham yazı kalır */ }
+    const k2 = verkiKutu(); if (k2) k2.classList.remove('duzeltiyor');
+    if (sira !== duzeltSira || verkiTaslak !== ham || !duz || duz === yeni) return; // bu arada değiştirdiyse dokunma
+    const sonuc = [sesTaban, duz].filter(Boolean).join(' ');
+    window.iplanSesAra(duz);
+    yudum('✨ Düzelttim, kontrol et', () => { verkiTaslak = ham; const k3 = verkiKutu(); if (k3) { k3.value = ham; k3.dispatchEvent(new Event('boyut')); } });
+    return sonuc;
   }
   /** Konuşurken gelen yazı (canlı). */
   window.iplanSesAra = (metin) => {
@@ -974,7 +1006,7 @@
     if (hata === 'izin') yudum('Mikrofon izni verilmedi. Ayarlar\'dan izin verebilirsin');
     else if (hata === 'yok') yudum('Bu telefonda ses tanıma bulunamadı');
     else if (hata) yudum('Sesini tam alamadım, tekrar dener misin?');
-    else if (verkiTaslak) yudum('Yazıya baktın mı? Doğruysa ➤ Gönder\'e bas');
+    else if (verkiTaslak.slice(sesTaban.length).trim()) sesDuzelt();
   };
   /** Eski sürüm (Google penceresi): yazı kutuya düşer, gönderilmez. */
   window.iplanSes = (metin) => {

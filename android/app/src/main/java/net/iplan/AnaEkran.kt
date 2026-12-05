@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.RecognitionListener
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.webkit.JavascriptInterface
@@ -37,6 +38,7 @@ class AnaEkran : Activity() {
     private var dinleyici: SpeechRecognizer? = null
     private var dinliyor = false
     private var sesBirikmis = ""
+    private var sesIpuclari = arrayListOf<String>()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +115,18 @@ class AnaEkran : Activity() {
         .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        .putExtra("android.speech.extra.ENABLE_FORMATTING", "quality")
+        .putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", sesIpuclari)
+
+    /** En iyi tanıyan servis: varsa Google'ınki, yoksa telefonun varsayılanı. */
+    private fun sesServisi(): ComponentName? {
+        val hepsi = try { packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0) } catch (_: Exception) { emptyList() }
+        val sira = listOf("com.google.android.googlequicksearchbox", "com.google.android.tts", "com.google.android.as")
+        for (paket in sira) hepsi.firstOrNull { it.serviceInfo.packageName == paket }?.let { return ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
+        return null
+    }
 
     private fun sesBasla() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -124,7 +138,7 @@ class AnaEkran : Activity() {
         }
         sesBirikmis = ""; dinliyor = true
         dinleyici?.destroy()
-        dinleyici = SpeechRecognizer.createSpeechRecognizer(this).apply {
+        dinleyici = (sesServisi()?.let { SpeechRecognizer.createSpeechRecognizer(this, it) } ?: SpeechRecognizer.createSpeechRecognizer(this)).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(p: Bundle?) { js("window.iplanSesDurum && iplanSesDurum('dinliyor')") }
                 override fun onBeginningOfSpeech() {}
@@ -266,6 +280,11 @@ class AnaEkran : Activity() {
         @JavascriptInterface fun disAc(u: String) { ayarAc(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
         @JavascriptInterface fun arayuzSurumu(): String = Arayuz.surum(this@AnaEkran)
         /** Canlı ses yazmayı başlatır; yazı iplanSesAra(...) ile sayfaya akar, gönderme kullanıcıdadır. */
+        /** Tanıyıcıya ipucu kelimeler (plan iş adları vb.), JSON dizi. */
+        @JavascriptInterface fun sesIpucu(json: String) {
+            sesIpuclari = try { val a = org.json.JSONArray(json); ArrayList((0 until minOf(a.length(), 50)).map { a.getString(it) }) } catch (_: Exception) { arrayListOf() }
+        }
+        @JavascriptInterface fun sesServisAdi(): String = sesServisi()?.packageName ?: "varsayılan"
         @JavascriptInterface fun sesBaslat(): Boolean { runOnUiThread { if (!dinliyor) sesBasla() }; return true }
         /** Dinlemeyi bitirir: son kelimeler gelir, sonra iplanSesBitti çağrılır. */
         @JavascriptInterface fun sesDurdur() = runOnUiThread {

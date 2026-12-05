@@ -24,6 +24,7 @@ window.Kopru = (() => {
       sesVar: typeof A.sesBaslat === 'function',
       sesBaslat: () => A.sesBaslat(),
       sesCanli: typeof A.sesDurdur === 'function',
+      sesIpucu: (j) => (typeof A.sesIpucu === 'function' ? A.sesIpucu(j) : null),
       sesDurdur: () => (typeof A.sesDurdur === 'function' ? A.sesDurdur() : null),
     };
   }
@@ -48,6 +49,7 @@ window.Kopru = (() => {
     sesVar: false,
     sesBaslat: () => false,
     sesCanli: false,
+    sesIpucu: () => {},
     sesDurdur: () => {},
   };
 })();

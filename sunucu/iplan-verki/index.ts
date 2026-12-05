@@ -3,8 +3,8 @@
 // Bu dosya Cüzdan'ın Supabase projesinde "iplan-verki" adıyla çalışır; anahtarlar (GEMINI_ANAHTAR vb.) orada sırdır.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
-const CIHAZ_SINIRI = 25;
-const TOPLAM_SINIR = 400;
+const CIHAZ_SINIRI = 40;
+const TOPLAM_SINIR = 600;
 const MODELLER = ['gemini-3.1-flash-lite', 'gemini-3.5-flash']; // hızlı olan önce; yoğunsa ötekine geçilir
 const YEDEKLER = [
   { ad: 'mistral', anahtar: 'MISTRAL_ANAHTAR', adres: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest' },
@@ -73,6 +73,30 @@ function temizle(e: any) {
   return null;
 }
 
+const DUZELT = `Aşağıdaki Türkçe metin telefonun ses tanımasıyla konuşmadan yazıya dökülmüştür; bazı kelimeler yanlış duyulmuş olabilir.
+Görevin: yanlış duyulmuş kelimeleri cümlenin anlamına ve verilen İPUÇLARI listesine (kullanıcının iş ve kişi adları) bakarak düzelt, Türkçe karakterleri ve noktalamayı düzelt, saat ve tarihleri rakamla yaz (ör. "üçte" → "3'te", "on beş otuz" → "15:30").
+Anlamı değiştirme, yeni bilgi ekleme, cevap verme, yorum yapma. Emin olmadığın kelimeyi olduğu gibi bırak. Yalnız düzeltilmiş metni döndür.`;
+
+async function duzelt(metin: string, ipuclari: string[]) {
+  const govde = JSON.stringify({
+    systemInstruction: { parts: [{ text: DUZELT }] },
+    contents: [{ role: 'user', parts: [{ text: `İPUÇLARI: ${ipuclari.join(', ') || '(yok)'}\n\nMETİN: ${metin}` }] }],
+    generationConfig: { temperature: 0, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
+  });
+  for (const model of MODELLER) {
+    try {
+      const c = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', headers: { 'x-goog-api-key': Deno.env.get('GEMINI_ANAHTAR')!, 'content-type': 'application/json' }, body: govde, signal: AbortSignal.timeout(BEKLEME_MS),
+      });
+      if (c.ok) {
+        const t = ((await c.json())?.candidates?.[0]?.content?.parts?.map((p: any) => p.text ?? '').join('') ?? '').trim().replace(/^METİN:\s*/i, '');
+        if (t) return t;
+      }
+    } catch { /* sıradaki model */ }
+  }
+  return '';
+}
+
 Deno.serve(async (istek) => {
   if (istek.method === 'OPTIONS') return new Response(null, { headers: BASLIKLAR });
   if (istek.method !== 'POST') return yanit({ hata: 'yontem' }, 405);
@@ -84,7 +108,7 @@ Deno.serve(async (istek) => {
     .filter((m: any) => (m?.rol === 'kullanici' || m?.rol === 'verki') && typeof m?.metin === 'string' && m.metin.trim())
     .slice(-EN_COK_MESAJ)
     .map((m: any) => ({ role: m.rol === 'verki' ? 'model' : 'user', parts: [{ text: m.metin.slice(0, MESAJ_UZUNLUGU) }] }));
-  if (!mesajlar.length || mesajlar.at(-1).role !== 'user') return yanit({ hata: 'bicim' }, 400);
+  if (typeof govde?.duzelt !== 'string' && (!mesajlar.length || mesajlar.at(-1).role !== 'user')) return yanit({ hata: 'bicim' }, 400);
   const ozet = JSON.stringify(govde?.ozet ?? {}).slice(0, OZET_UZUNLUGU);
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -93,6 +117,15 @@ Deno.serve(async (istek) => {
   const toplam = (satirlar ?? []).reduce((t: number, r: any) => t + r.sayi, 0);
   const kullanilan = (satirlar ?? []).find((r: any) => r.cihaz === cihaz)?.sayi ?? 0;
   if (kullanilan >= CIHAZ_SINIRI || toplam >= TOPLAM_SINIR) return yanit({ hata: 'sinir', kalan: 0 }, 429);
+  // Ses yazısını düzeltme: ayrı, kısa istek; o da günlük sayaca 1 sayılır.
+  if (typeof govde?.duzelt === 'string') {
+    const metin = govde.duzelt.trim().slice(0, MESAJ_UZUNLUGU);
+    if (!metin) return yanit({ hata: 'bicim' }, 400);
+    const ipuclari = (Array.isArray(govde?.ipuclari) ? govde.ipuclari : []).filter((x: unknown) => typeof x === 'string').slice(0, 50).map((x: string) => x.slice(0, 40));
+    const sonuc = await duzelt(metin, ipuclari);
+    await db.from('iplan_kullanim').upsert({ cihaz, gun, sayi: kullanilan + 1 });
+    return yanit({ metin: sonuc && sonuc.length < metin.length * 2 + 40 ? sonuc : metin });
+  }
 
   const sistemMetni = `${SISTEM}\n\nOZET:\n${ozet}`;
   const govdeMetni = JSON.stringify({

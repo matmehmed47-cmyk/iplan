@@ -423,3 +423,5 @@ textarea.girdi { min-height: 80px; resize: vertical; }
 .verki-gonder[disabled] { opacity: .5; }
 .verki-mik.dinliyor { background: var(--kirmizi); color: #fff; animation: nabiz 1.2s infinite; }
 @keyframes nabiz { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--kirmizi) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+.verki-girdi.duzeltiyor { border-color: var(--marka2); background: linear-gradient(90deg, var(--zemin), var(--markaZ), var(--zemin)); background-size: 200% 100%; animation: parilti 1.2s infinite linear; }
+@keyframes parilti { from { background-position: 100% 0; } to { background-position: -100% 0; } }

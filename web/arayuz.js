@@ -705,6 +705,7 @@
     const sonraki = () => { const t = new Date(); t.setHours(t.getHours() + 1, 0, 0, 0); return t.getDate() === new Date().getDate() ? M.saatStr(t.getTime()) : '09:00'; };
     let saatVar = n ? !!n.saat : true;
     let tekrar = n ? n.tekrar : 'yok';
+    let onceden = M.oncedenTemiz(n && n.onceden);
 
     const baslik = h('input', { class: 'girdi buyuk-girdi', placeholder: 'Örn: Dişçiye git', value: n ? n.baslik : '', maxlength: 80, enterkeyhint: 'done' });
     const tarihGirdi = h('input', { class: 'girdi', type: 'date', value: ilkTarih, min: b });
@@ -712,6 +713,7 @@
     const gunler = h('div', { class: 'secimler' });
     const saatler = h('div', { class: 'secimler' });
     const tekrarlar = h('div', { class: 'secimler' });
+    const oncedenler = h('div', { class: 'secimler', style: { marginTop: '10px' } });
     const saatNot = h('p', { class: 'soluk kucuk', style: { margin: '8px 2px 0' } });
     const cip = (secili, yazi, fn) => h('button', { type: 'button', class: `secim${secili ? ' acik' : ''}`, onclick: () => { fn(); yenile(); } }, yazi);
     const yenile = () => {
@@ -720,7 +722,10 @@
       tarihGirdi.classList.toggle('gizli', gunSecim !== 'sec');
       saatler.replaceChildren(cip(saatVar, '🕒 Saat yaz', () => { saatVar = true; }), cip(!saatVar, 'Saat yok', () => { saatVar = false; }));
       saatGirdi.classList.toggle('gizli', !saatVar);
-      saatNot.textContent = saatVar ? 'Tam bu saatte bildirim gelir.' : `Saat yoksa ${v.ayar.ogle}'deki günlük hatırlatmada gelir.`;
+      saatNot.textContent = saatVar ? (onceden.length ? `Bu saatte ve ${onceden.map((m) => M.oncedenYazi(m) + ' önce').join(', ')} bildirim gelir.` : 'Tam bu saatte bildirim gelir. Önceden de haber istersen aşağıdan seç.') : `Saat yoksa ${v.ayar.ogle}'deki günlük hatırlatmada gelir.`;
+      const secenek = [...new Set([15, 60, 1440, ...onceden])].sort((a, c) => a - c);
+      oncedenler.replaceChildren(...secenek.map((m) => cip(onceden.includes(m), `🔔 ${M.oncedenYazi(m)} önce`, () => { onceden = onceden.includes(m) ? onceden.filter((x) => x !== m) : M.oncedenTemiz([...onceden, m]); })));
+      oncedenler.classList.toggle('gizli', !saatVar);
       tekrarlar.replaceChildren(...[['yok', 'Hayır'], ['gun', 'Her gün'], ['hafta', 'Her hafta'], ['ay', 'Her ay']].map(([k, y]) => cip(tekrar === k, y, () => { tekrar = k; })));
     };
     tarihGirdi.addEventListener('change', yenile);
@@ -730,7 +735,7 @@
       const ad = baslik.value.trim();
       if (!ad) { baslik.focus(); baslik.classList.add('hata'); yudum('Önce ne yapacağını yaz'); return; }
       const t = gunSecim === 'bugun' ? b : gunSecim === 'yarin' ? M.gunEkle(b, 1) : (tarihGirdi.value || b);
-      const veri = { baslik: ad, tarih: t, saat: saatVar ? (saatGirdi.value || '09:00') : null, tekrar };
+      const veri = { baslik: ad, tarih: t, saat: saatVar ? (saatGirdi.value || '09:00') : null, tekrar, onceden: saatVar && onceden.length ? onceden : undefined };
       // Tekrarlı notun hepsi değişirken gün elle değiştirilmediyse başlangıç günü korunur (geçmiş günler kaybolmaz)
       if (!yeni && kapsam === 'hepsi' && n.tekrar !== 'yok' && t === ilkTarih) veri.tarih = n.tarih;
       // Tek seferlik iş için geçmiş saat: bildirim gelemez, kullanıcıya sor
@@ -755,7 +760,7 @@
       h('div', { style: { height: '14px' } }),
       alan(1, 'Ne yapacaksın?', baslik),
       alan(2, 'Hangi gün?', gunler, h('div', { style: { marginTop: '8px' } }, tarihGirdi)),
-      alan(3, 'Kaçta hatırlatayım?', saatler, h('div', { style: { marginTop: '8px' } }, saatGirdi), saatNot),
+      alan(3, 'Kaçta hatırlatayım?', saatler, h('div', { style: { marginTop: '8px' } }, saatGirdi), oncedenler, saatNot),
       alan(4, 'Tekrar etsin mi?', tekrarlar),
       tekrarliDuzenleme
         ? h('div', { class: 'dugme-sira' }, h('button', { class: 'dugme sade', type: 'button', onclick: () => kaydetNot('bu') }, 'Sadece bu gün'), h('button', { class: 'dugme', type: 'button', onclick: () => kaydetNot('hepsi') }, 'Hepsini değiştir'))
@@ -1020,7 +1025,7 @@
       const g = M.gunEkle(d, i);
       const isler = gunListesi(g).map((x) => ({
         id: x.anahtar, ad: x.tur === 'is' ? M.isAdi(v, x.o) : x.n.baslik, tur: x.tur === 'is' ? 'plan işi' : 'hatırlatma',
-        saat: x.saat || undefined, durum: x.durum, // tekrar bilgisi hatirlatmalar'da bir kez durur
+        saat: x.saat || undefined, durum: x.durum, onceden: x.tur === 'not' ? x.n.onceden : undefined, // tekrar bilgisi hatirlatmalar'da bir kez durur
       }));
       if (isler.length || i === 0) gunler.push({ tarih: g, gun: M.GUNLER[M.haftaGunu(g)], ...(i === 0 ? { bugun: true } : {}), isler });
     }
@@ -1033,7 +1038,7 @@
       planlar: v.planlar.map((pl) => ({ id: pl.id, ad: pl.ad, simge: pl.simge, aktif: pl.aktif, baslangic: pl.baslangic, bitis: pl.bitis || undefined, gorevler: pl.gorevler.map((g) => ({ id: g.id, ad: g.ad, dk: g.dk, saat: g.saat || undefined, ekSaatler: g.ekSaatler, tekrarDk: g.tekrarDk, gunler: (g.gunler || []).map((i) => GUN_KISA[i]) })) })),
       ayarlar: { ogle: v.ayar.ogle, aksam: v.ayar.aksam, eveDk: v.ayar.eveDk, gunlukSinir: v.ayar.gunlukSinir, ozet: v.ayar.ozet ? 'acik' : 'kapali' },
       eveGeldiBugun: !!(v.eve && v.eve.tarih === d),
-      hatirlatmalar: v.notlar.filter((n) => n.tekrar !== 'yok' || n.tarih >= M.gunEkle(d, 15)).slice(0, 40).map((n) => ({ id: n.id, ad: n.baslik, ilkTarih: n.tarih, saat: n.saat || undefined, tekrar: n.tekrar })),
+      hatirlatmalar: v.notlar.filter((n) => n.tekrar !== 'yok' || n.tarih >= M.gunEkle(d, 15)).slice(0, 40).map((n) => ({ id: n.id, ad: n.baslik, ilkTarih: n.tarih, saat: n.saat || undefined, tekrar: n.tekrar, onceden: n.onceden })),
       ekran,
       seri: M.seri(v, d), buHafta: { yapilanGun: hp.girdi, isGunu: hp.gun },
       ara: v.ara ? { neden: v.ara.neden, bitis: v.ara.bit } : null,
@@ -1079,8 +1084,19 @@
         if (!e.baslik || !TARIH_RE.test(e.tarih)) return null;
         const saat = SAAT_RE.test(e.saat) ? e.saat : null;
         const tekrar = ['gun', 'hafta', 'ay'].includes(e.tekrar) ? e.tekrar : 'yok';
-        v.notlar.push({ id: M.kimlik('n'), baslik: e.baslik, tarih: e.tarih, saat, tekrar, aciklama: '', istisna: [], hatirlat: true });
-        return ['➕', `${e.baslik} · ${gunAdi(e.tarih)}${saat ? ' ' + saat : ''}${tekrar !== 'yok' ? ' · ' + TEKRAR_AD[tekrar] : ''}`];
+        const onceden = saat ? M.oncedenTemiz(e.onceden) : [];
+        // Aynı gün aynı adla tek seferlik kayıt varsa ikinci randevu açma: erken saati önceden haber olarak ekle
+        const ayni = tekrar === 'yok' && v.notlar.find((x) => x.tekrar === 'yok' && x.tarih === e.tarih && x.baslik.toLocaleLowerCase('tr') === e.baslik.toLocaleLowerCase('tr'));
+        if (ayni) {
+          if (saat && ayni.saat && saat < ayni.saat) onceden.push((M.saatMs(e.tarih, ayni.saat) - M.saatMs(e.tarih, saat)) / 60000);
+          const eski = M.oncedenTemiz(ayni.onceden);
+          ayni.onceden = M.oncedenTemiz([...eski, ...(ayni.saat ? onceden : [])]);
+          if (!ayni.onceden.length) delete ayni.onceden;
+          const yeniEk = (ayni.onceden || []).filter((m) => !eski.includes(m));
+          return ['🔔', yeniEk.length ? `${ayni.baslik}: ayrıca ${yeniEk.map((m) => M.oncedenYazi(m) + ' önce').join(', ')} haber vereceğim (yeni kayıt açmadım)` : `${ayni.baslik} zaten var, ikinci kez eklemedim`];
+        }
+        v.notlar.push({ id: M.kimlik('n'), baslik: e.baslik, tarih: e.tarih, saat, tekrar, ...(onceden.length ? { onceden } : {}), aciklama: '', istisna: [], hatirlat: true });
+        return ['➕', `${e.baslik} · ${gunAdi(e.tarih)}${saat ? ' ' + saat : ''}${tekrar !== 'yok' ? ' · ' + TEKRAR_AD[tekrar] : ''}${onceden.length ? ' · 🔔 ' + onceden.map((m) => M.oncedenYazi(m) + ' önce').join(', ') : ''}`];
       }
       case 'notDegistir': {
         const b = notBul(e.id); if (!b) return null;
@@ -1089,7 +1105,9 @@
         if (TARIH_RE.test(e.tarih)) n.tarih = e.tarih;
         if (e.saat === 'yok') n.saat = null; else if (SAAT_RE.test(e.saat)) n.saat = e.saat;
         if (['yok', 'gun', 'hafta', 'ay'].includes(e.tekrar)) n.tekrar = e.tekrar;
-        return ['✏️', `${n.baslik} · ${gunAdi(n.tarih)}${n.saat ? ' ' + n.saat : ''}${n.tekrar !== 'yok' ? ' · ' + TEKRAR_AD[n.tekrar] : ''}`];
+        if (Array.isArray(e.onceden) && e.onceden.length) { const o = e.onceden.includes(0) ? [] : M.oncedenTemiz(e.onceden); if (o.length) n.onceden = o; else delete n.onceden; }
+        if (!n.saat) delete n.onceden;
+        return ['✏️', `${n.baslik} · ${gunAdi(n.tarih)}${n.saat ? ' ' + n.saat : ''}${n.tekrar !== 'yok' ? ' · ' + TEKRAR_AD[n.tekrar] : ''}${n.onceden ? ' · 🔔 ' + n.onceden.map((m) => M.oncedenYazi(m) + ' önce').join(', ') : ''}`];
       }
       case 'sil': {
         const b = notBul(e.id);
@@ -1150,7 +1168,7 @@
         if (e.islem === 'ekle') {
           if (!e.ad || !gunler.length) return null;
           const saat = SAAT_RE.test(e.saat) ? e.saat : null;
-          taslak.gorevler.push({ ad: e.ad, dk: e.dk || 15, gunler, saat, aciklama: '' });
+          taslak.gorevler.push({ ad: e.ad, dk: e.dk || 15, gunler, saat, aciklama: '', ekSaatler: (e.ekSaatler || []).filter((x) => SAAT_RE.test(x)), tekrarDk: [30, 60, 120].includes(e.tekrarDk) ? e.tekrarDk : 0 });
           M.planGuncelle(v, p.id, taslak, bugun());
           return ['📋', `${p.ad}: ${e.ad} eklendi · ${gunYazi(gunler)} · ${e.dk || 15} dk${saat ? ' · ⏰' + saat : ''}`];
         }
@@ -1165,8 +1183,11 @@
         if (e.dk > 0) g.dk = e.dk;
         if (gunler.length) g.gunler = gunler;
         if (e.saat === 'yok') g.saat = null; else if (SAAT_RE.test(e.saat)) g.saat = e.saat;
+        if (Array.isArray(e.ekSaatler) && e.ekSaatler.length) g.ekSaatler = e.ekSaatler.includes('yok') ? [] : e.ekSaatler.filter((x) => SAAT_RE.test(x));
+        if (e.tekrarDk === -1) g.tekrarDk = 0; else if ([30, 60, 120].includes(e.tekrarDk)) g.tekrarDk = e.tekrarDk;
         M.planGuncelle(v, p.id, taslak, bugun());
-        return ['📋', `${p.ad}: ${g.ad} · ${gunYazi(g.gunler)} · ${g.dk} dk${g.saat ? ' · ⏰' + g.saat : ''}`];
+        const g2 = M.gorev(v, p.id, g.id) || g;
+        return ['📋', `${p.ad}: ${g2.ad} · ${gunYazi(g2.gunler)} · ${g2.dk} dk${g2.saat ? ' · ⏰' + M.gorevSaatleri(g2).join(', ') : ''}${g2.tekrarDk ? ' · 🔁 yapmazsan ' + M.oncedenYazi(g2.tekrarDk) + ' sonra tekrar' : ''}`];
       }
       case 'ara': {
         if (e.islem === 'bitir') { if (!v.ara) return null; M.araBitir(v, bugun(), true); return ['▶️', 'Ara bitti, programa dönüldü']; }

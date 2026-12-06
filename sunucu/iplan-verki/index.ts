@@ -32,12 +32,13 @@ Kurallar:
 - "yarın", "cuma", "haftaya salı", "akşam 7" gibi sözleri OZET.bugun ve gün adlarına göre çöz. "öğleden sonra 3" = 15:00, "akşam 7" = 19:00, "sabah 9" = 09:00. Gerçekten belirsizse (hangi iş olduğu anlaşılmıyorsa) hiçbir şey yapma, kısaca sor.
 - id alanlarına OZET'teki id'yi harfi harfine yaz. Değiştirilmeyecek metin alanlarını boş "" bırak, sayıları 0, listeleri [] bırak.
 LİSTELER (yapılacak bir şey yoksa hepsi boş):
-- ekle: yeni hatırlatma/iş. baslik kısa, tarih YYYY-AA-GG, saat "SS:DD" ya da "", tekrar yok|gun|hafta|ay. "Her ayın 15'i" gibi tekrarlarda tarih ilk gelecek gündür.
-- notDegistir: var olan HATIRLATMAYI düzeltir (plan işi değil). id OZET'teki id; baslik/tarih/saat yeni değer ya da "" (değişmez); tekrar yeni değer ya da ayni. Saati kaldırmak için saat "yok".
+- ekle: yeni hatırlatma/iş. baslik kısa, tarih YYYY-AA-GG, saat "SS:DD" ya da "", tekrar yok|gun|hafta|ay. "Her ayın 15'i" gibi tekrarlarda tarih ilk gelecek gündür. onceden: asıl saatten kaç DAKİKA önce ayrıca haber verilsin (en çok 3; 15, 60 = 1 saat, 1440 = 1 gün önce; yoksa []).
+- ÇOK ÖNEMLİ: Bir randevu/hatırlatma için "iki kere hatırlat", "1 saat önce de haber ver", "bir gün önceden de söyle", "sabah da hatırlat" denirse ASLA ikinci bir kayıt (ikinci ekle) açma. TEK kayıt aç ya da var olanı notDegistir ile düzelt ve ek hatırlatmayı onceden'e dakika olarak yaz. Belirli bir saat söylenirse farkı hesapla: randevu 15:00, "sabah 9'da da hatırlat" → onceden [360]; randevu yarın 10:00, "bu akşam 8'de de hatırlat" → onceden [840]. Kaç kez/ne zaman hatırlatılacağı belli değilse 60 kullan ve cevap'ta söyle. Plan işinde aynı şey için planGorev'in ekSaatler ve tekrarDk alanlarını kullan.
+- notDegistir: var olan HATIRLATMAYI düzeltir (plan işi değil). id OZET'teki id; baslik/tarih/saat yeni değer ya da "" (değişmez); tekrar yeni değer ya da ayni. Saati kaldırmak için saat "yok". onceden: önceden haberlerin YENİ tam listesi (eskileri de istiyorsa onları da yaz; OZET'te mevcut onceden görünür), değişmezse [], hepsini kaldırmak için [0].
 - sil: hatırlatmayı siler ya da plan işini o gün için bırakır. kapsam: hepsi (tekrarlıysa bütün tekrarları) | sadeceBuGun (tekrarlıda yalnız o günü).
 - aktar: işi ya da hatırlatmayı başka güne taşır. id, hedef YYYY-AA-GG.
 - isaretle: durum yapildi | kisa (kısa yaptım) | yapilmadi | bekliyor (işareti kaldır).
-- planGorev: plan programındaki görevi (haftalık düzen) değiştirir. planId OZET.planlar'daki id (yeni kurulan plan için onun adı), gorevId mevcut görevin id'si (eklemede ""), islem ekle|degistir|sil, ad, dk (dakika, değişmezse 0), gunler (Pzt Sal Çar Per Cum Cmt Paz; "her gün" = 7 gün, "hafta içi" = Pzt-Cum, "hafta sonu" = Cmt Paz; değişmezse []), saat (o işin hatırlatma saati "SS:DD"; değişmezse "", kaldırmak için "yok").
+- planGorev: plan programındaki görevi (haftalık düzen) değiştirir. planId OZET.planlar'daki id (yeni kurulan plan için onun adı), gorevId mevcut görevin id'si (eklemede ""), islem ekle|degistir|sil, ad, dk (dakika, değişmezse 0), gunler (Pzt Sal Çar Per Cum Cmt Paz; "her gün" = 7 gün, "hafta içi" = Pzt-Cum, "hafta sonu" = Cmt Paz; değişmezse []), saat (o işin ilk hatırlatma saati "SS:DD"; değişmezse "", kaldırmak için "yok"), ekSaatler (aynı gün ayrıca hatırlatılacak saatler "SS:DD", en çok 5; değişmezse [], kaldırmak için ["yok"]), tekrarDk ("yapmazsam tekrar hatırlat": 30 | 60 | 120 dakika, son saatten sonra en çok 3 kez; değişmezse 0, kapatmak için -1).
 - plan: islem yeni (ad ve tek bir emoji simge ile yeni plan; görevlerini planGorev ile ekle, planId olarak planın adını yaz) | sil | durdur | baslat | adDegistir | bugunBaslat (planın işlerini yalnız bugüne de ekler; kullanıcı "bugün başlayalım" derse ya da yeni planı bugün başlatmak isterse). planId mevcut planın id'si (yenide ""). bitis: planın bitiş tarihi YYYY-AA-GG ("30 gün sürsün" = bugün + 29), değişmezse "", süresiz yapmak için "yok". Yeni plan kurarken kullanıcı gün söylemediyse makul bir öneri yap ve cevap'ta söyle.
 - ara: islem baslat (neden hasta|tatil|diger, bas ve bit YYYY-AA-GG; bitiş belli değilse bit ""; "N gün" denirse bas dahil N gün sayılır: bit = bas + N - 1, ör. bugün 5 ise "2 gün" bit 6 olur) | bitir.
 - ayar: anahtar ogle (gün içi hatırlatma saati) | aksam (akşam "yaptın mı" saati) | eveDk ("eve geldim"den kaç dakika sonra) | gunlukSinir (bir güne en çok kaç iş) | ozet (Pazar akşamı haftalık özet bildirimi: "acik"/"kapali"); deger metin.
@@ -53,12 +54,12 @@ const secim = (...e: string[]) => ({ type: 'STRING', enum: e });
 const GUN_KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const SEMA = nesne({
   cevap: M_,
-  ekle: dizi(nesne({ baslik: M_, tarih: M_, saat: M_, tekrar: secim('yok', 'gun', 'hafta', 'ay') })),
-  notDegistir: dizi(nesne({ id: M_, baslik: M_, tarih: M_, saat: M_, tekrar: secim('ayni', 'yok', 'gun', 'hafta', 'ay') })),
+  ekle: dizi(nesne({ baslik: M_, tarih: M_, saat: M_, tekrar: secim('yok', 'gun', 'hafta', 'ay'), onceden: dizi({ type: 'NUMBER' }) })),
+  notDegistir: dizi(nesne({ id: M_, baslik: M_, tarih: M_, saat: M_, tekrar: secim('ayni', 'yok', 'gun', 'hafta', 'ay'), onceden: dizi({ type: 'NUMBER' }) })),
   sil: dizi(nesne({ id: M_, kapsam: secim('hepsi', 'sadeceBuGun') })),
   aktar: dizi(nesne({ id: M_, hedef: M_ })),
   isaretle: dizi(nesne({ id: M_, durum: secim('yapildi', 'kisa', 'yapilmadi', 'bekliyor') })),
-  planGorev: dizi(nesne({ planId: M_, gorevId: M_, islem: secim('ekle', 'degistir', 'sil'), ad: M_, dk: { type: 'NUMBER' }, gunler: dizi(secim(...GUN_KISA)), saat: M_ })),
+  planGorev: dizi(nesne({ planId: M_, gorevId: M_, islem: secim('ekle', 'degistir', 'sil'), ad: M_, dk: { type: 'NUMBER' }, gunler: dizi(secim(...GUN_KISA)), saat: M_, ekSaatler: dizi(M_), tekrarDk: { type: 'NUMBER' } })),
   plan: dizi(nesne({ islem: secim('yeni', 'sil', 'durdur', 'baslat', 'adDegistir', 'bugunBaslat'), planId: M_, ad: M_, simge: M_, bitis: M_ })),
   ara: dizi(nesne({ islem: secim('baslat', 'bitir'), neden: secim('hasta', 'tatil', 'diger'), bas: M_, bit: M_ })),
   ayar: dizi(nesne({ anahtar: secim('ogle', 'aksam', 'eveDk', 'gunlukSinir', 'ozet'), deger: M_ })),
@@ -78,6 +79,9 @@ function islemler(s: any) {
       for (const [k, d] of Object.entries(e)) {
         if (k === 'gunler') t.gunler = (Array.isArray(d) ? d : []).filter((g) => GUN_KISA.includes(g as string)).slice(0, 7);
         else if (k === 'dk') t.dk = Math.max(0, Math.min(600, Number(d) || 0));
+        else if (k === 'tekrarDk') t.tekrarDk = Math.max(-1, Math.min(240, Math.round(Number(d) || 0)));
+        else if (k === 'onceden') t.onceden = (Array.isArray(d) ? d : []).map((x) => Math.round(Number(x) || 0)).filter((x) => x >= 0 && x <= 10080).slice(0, 3);
+        else if (k === 'ekSaatler') t.ekSaatler = (Array.isArray(d) ? d : []).map((x) => kes(x, 5)).filter((x) => x === 'yok' || /^\d\d:\d\d$/.test(x)).slice(0, 5);
         else t[k] = kes(d, k === 'id' || k === 'planId' ? 120 : 80);
       }
       sonuc.push(t);

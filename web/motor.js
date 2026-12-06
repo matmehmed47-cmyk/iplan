@@ -434,6 +434,12 @@
           metin: 'Ara veriyorsun, hatırlatmalar susuyor. Hazırsan uygulamayı açıp arayı bitir.', ids: [], eylemler: [] });
       }
       for (const n of notlar.filter((x) => x.saat)) {
+        // Önceden haber: randevudan şu kadar önce (ör. 1 gün önce, 1 saat önce)
+        for (const m of M.oncedenTemiz(n.onceden)) {
+          const z = M.saatMs(d, n.saat) - m * 60000;
+          if (z > simdi) out.push({ id: sayiId(`not${n.id}${d}@${m}`), tur: 'not', zaman: z, baslik: '🔔 ' + n.baslik,
+            metin: `${M.oncedenYazi(m)} sonra · ${m >= 1440 ? M.GUNLER[M.haftaGunu(d)] + ' ' : ''}⏰ ${n.saat}`, ids: [`not|${n.id}|${d}`], eylemler: ['yapildi'], kosullu: true });
+        }
         out.push({ id: sayiId(`not${n.id}${d}`), tur: 'not', zaman: M.saatMs(d, n.saat), baslik: n.baslik,
           metin: `⏰ ${n.saat}${n.aciklama ? ' · ' + n.aciklama : ''}`, ids: [`not|${n.id}|${d}`], eylemler: ['yapildi'] });
       }
@@ -476,6 +482,9 @@
     if (g.saat && +g.tekrarDk > 0) ek.tekrarDk = +g.tekrarDk;
     return ek;
   }
+  /** Randevunun "önceden haber" süreleri (dakika): 5 dk – 7 gün, en çok 3, büyükten küçüğe. */
+  M.oncedenTemiz = (a) => [...new Set((Array.isArray(a) ? a : []).map((x) => Math.round(+x)).filter((x) => x >= 5 && x <= 10080))].sort((x, y) => y - x).slice(0, 3);
+  M.oncedenYazi = (m) => (m % 1440 === 0 ? `${m / 1440} gün` : m % 60 === 0 ? `${m / 60} saat` : m > 60 ? `${Math.floor(m / 60)} saat ${m % 60} dk` : `${m} dk`);
   /** Bir plan işinin bütün hatırlatma saatleri, sıralı. */
   M.gorevSaatleri = (g) => (g && g.saat ? [...new Set([g.saat, ...(g.ekSaatler || [])])].sort() : []);
   M.planEkle = (v, p, bugun) => {

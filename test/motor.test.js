@@ -253,3 +253,15 @@ test('programdan silinen işin dünden kalanı gider', () => {
   assert.ok(!Object.values(v.ornekler).some((o) => o.gorevId === 'el' && o.durum === 'bekliyor'));
   assert.ok(Object.values(v.ornekler).some((o) => o.gorevId === 'bar' && o.durum === 'yapildi')); // yapılan geçmiş durur
 });
+
+test('randevuya önceden haber', () => {
+  const v = M.yeniVeri('2026-12-06'); v.kurulum = true;
+  v.notlar.push({ id: 'n1', baslik: 'Dişçi', tarih: '2026-12-08', saat: '15:00', tekrar: 'yok', onceden: [60, 1440, 1440, 2], aciklama: '', istisna: [], hatirlat: true });
+  const a = M.alarmlar(v, new Date('2026-12-06T08:00:00').getTime()).filter((x) => x.tur === 'not');
+  const z = (x) => new Date(x.zaman).toString().slice(4, 21);
+  assert.deepEqual(a.map(z), ['Dec 07 2026 15:00', 'Dec 08 2026 14:00', 'Dec 08 2026 15:00']);
+  assert.equal(new Set(a.map((x) => x.id)).size, 3);
+  assert.equal(M.oncedenYazi(1440), '1 gün'); assert.equal(M.oncedenYazi(90), '1 saat 30 dk');
+  v.notBitti['n1|2026-12-08'] = true; // yapıldı denince önceden haberler de gelmez
+  assert.equal(M.alarmlar(v, new Date('2026-12-06T08:00:00').getTime()).filter((x) => x.tur === 'not').length, 0);
+});

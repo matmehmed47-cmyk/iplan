@@ -390,8 +390,21 @@
       for (const o of saatliIsler) {
         const g = M.gorev(v, o.planId, o.gorevId) || {};
         const pl = M.plan(v, o.planId) || {};
-        out.push({ id: sayiId(`is${o.id}`), tur: 'is', zaman: M.saatMs(d, g.saat), baslik: `${pl.simge || '⭐'} ${M.isAdi(v, o)}`,
-          metin: `⏰ ${g.saat}${g.dk ? ' · ' + g.dk + ' dk' : ''}${pl.ad ? ' · ' + pl.ad : ''}`, ids: [o.id], eylemler: ['yapildi', 'yarina'] });
+        const baslik = `${pl.simge || '⭐'} ${M.isAdi(v, o)}`;
+        const saatler = M.gorevSaatleri(g);
+        // Birden çok saat: her saatte gelir; ilki dışındakiler iş bildirimden "Yaptım" denmişse gelmez.
+        saatler.forEach((s, j) => out.push({ id: sayiId(j ? `is${o.id}@${s}` : `is${o.id}`), tur: 'is', zaman: M.saatMs(d, s), baslik,
+          metin: `⏰ ${s}${g.dk ? ' · ' + g.dk + ' dk' : ''}${pl.ad ? ' · ' + pl.ad : ''}`, ids: [o.id], eylemler: ['yapildi', 'yarina'], ...(j ? { kosullu: true } : {}) }));
+        // Yapmazsan tekrar: son saatten sonra en çok 3 kez, gece yarısını geçmeden.
+        if (g.tekrarDk > 0 && saatler.length) {
+          const son = M.saatMs(d, saatler[saatler.length - 1]), gece = M.saatMs(d, '23:59');
+          for (let k = 1; k <= 3; k++) {
+            const z = son + k * g.tekrarDk * 60000;
+            if (z > gece) break;
+            out.push({ id: sayiId(`ist${o.id}#${k}`), tur: 'is', zaman: z, baslik: '🔁 ' + baslik,
+              metin: `Hâlâ bekliyor (⏰ ${saatler[saatler.length - 1]})${g.dk ? ' · ' + g.dk + ' dk' : ''}`, ids: [o.id], eylemler: ['yapildi', 'yarina'], kosullu: true });
+          }
+        }
       }
       const eveVar = i === 0 && v.eve && v.eve.tarih === d;
       if (eveVar) {
@@ -449,10 +462,20 @@
   };
 
   // ---------- plan oluşturma yardımcıları ----------
+  /** Ek saatler ve "yapmazsam tekrar hatırlat" (boşsa hiç yazılmaz). */
+  function ekHatirlat(g) {
+    const ek = {};
+    const ekS = [...new Set((g.ekSaatler || []).filter((x) => /^\d\d:\d\d$/.test(x) && x !== g.saat))].sort();
+    if (g.saat && ekS.length) ek.ekSaatler = ekS;
+    if (g.saat && +g.tekrarDk > 0) ek.tekrarDk = +g.tekrarDk;
+    return ek;
+  }
+  /** Bir plan işinin bütün hatırlatma saatleri, sıralı. */
+  M.gorevSaatleri = (g) => (g && g.saat ? [...new Set([g.saat, ...(g.ekSaatler || [])])].sort() : []);
   M.planEkle = (v, p, bugun) => {
     const yeni = { id: p.id || M.kimlik('p'), ad: p.ad, simge: p.simge || '⭐', renk: p.renk || '#7c5cff',
       baslangic: p.baslangic || bugun, aktif: true, bitis: p.bitis || null,
-      gorevler: (p.gorevler || []).map((g) => ({ id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(), saat: g.saat || null,
+      gorevler: (p.gorevler || []).map((g) => ({ id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(), saat: g.saat || null, ...ekHatirlat(g),
         aciklama: g.aciklama || '', kisalmaz: !!g.kisalmaz, aylikSinir: g.aylikSinir ? +g.aylikSinir : undefined })) };
     v.planlar.push(yeni);
     return yeni;
@@ -470,7 +493,7 @@
     const yeniPlanMi = bugun <= p.baslangic;
     Object.assign(p, { ad: yeni.ad, simge: yeni.simge, renk: yeni.renk, bitis: yeni.bitis === undefined ? (p.bitis || null) : (yeni.bitis || null),
       gorevler: yeni.gorevler.map((g) => {
-        const k = { id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(), saat: g.saat || null,
+        const k = { id: g.id || M.kimlik('g'), ad: g.ad, dk: +g.dk || 0, gunler: [...g.gunler].sort(), saat: g.saat || null, ...ekHatirlat(g),
           aciklama: g.aciklama || '', kisalmaz: !!g.kisalmaz, aylikSinir: g.aylikSinir ? +g.aylikSinir : undefined };
         const o = eski[k.id];
         if (yeniPlanMi) return k;

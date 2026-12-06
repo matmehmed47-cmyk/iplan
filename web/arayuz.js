@@ -795,7 +795,7 @@
       for (let i = 0; i < 7; i++) {
         const gs = p.gorevler.filter((g) => g.gunler.includes(i));
         tablo.append(h('div', { class: `ht-satir${i === bugunNo ? ' bugun' : ''}` }, h('b', {}, M.GUNLER[i]),
-          h('span', {}, gs.length ? gs.map((g) => `${g.ad}${g.dk ? ' · ' + g.dk + ' dk' : ''}${g.saat ? ' · ⏰' + g.saat : ''}`).join(', ') : 'Dinlenme 😌')));
+          h('span', {}, gs.length ? gs.map((g) => `${g.ad}${g.dk ? ' · ' + g.dk + ' dk' : ''}${g.saat ? ' · ⏰' + M.gorevSaatleri(g).join(', ') : ''}${g.tekrarDk ? ' 🔁' : ''}`).join(' · ') : 'Dinlenme 😌')));
       }
       sayfa.append(h('div', { class: 'bolum-ad', style: { margin: '18px 4px 8px' } }, 'HAFTALIK PROGRAM'), tablo,
         h('button', { class: 'duzenle-dugme', type: 'button', onclick: () => planFormu(p) }, '✏️ Programı değiştir'));
@@ -843,7 +843,16 @@
         dkOzel.addEventListener('change', yenile);
         const dkler = h('div', { class: 'secimler' }, ...DK_HAZIR.map((d) => cip(g.dk === d, `${d} dk`, () => { g.dk = d; })), dkOzel);
         const saat = saatKutusu(g.saat || '08:00', (d) => { g.saat = d; }, { canli: true });
-        const saatler = h('div', { class: 'secimler' }, cip(!g.saat, 'Saat yok', () => { g.saat = null; }), cip(!!g.saat, '🕒 Saat yaz', () => { g.saat = g.saat || '08:00'; }));
+        const saatler = h('div', { class: 'secimler' }, cip(!g.saat, 'Saat yok', () => { g.saat = null; g.ekSaatler = []; g.tekrarDk = 0; }), cip(!!g.saat, '🕒 Saat yaz', () => { g.saat = g.saat || '08:00'; }));
+        g.ekSaatler = g.ekSaatler || [];
+        const ekSaatKutu = h('div', {}, ...g.ekSaatler.map((es, j) => h('div', { class: 'ek-saat' },
+          saatKutusu(es, (d) => { g.ekSaatler[j] = d; }, { canli: true }),
+          h('button', { type: 'button', class: 'sil', 'aria-label': 'Bu saati sil', onclick: () => { g.ekSaatler.splice(j, 1); yenile(); } }, ikon('sil', 18)))),
+          g.ekSaatler.length < 5 ? h('button', { type: 'button', class: 'dugme ikincil', style: { marginTop: '8px' }, onclick: () => {
+            const [a, b] = (g.ekSaatler[g.ekSaatler.length - 1] || g.saat).split(':');
+            g.ekSaatler.push(`${String(Math.min(+a + 1, 23)).padStart(2, '0')}:${b}`); yenile(); } }, '＋ Bir saat daha') : null);
+        const tekrarlar = h('div', { class: 'secimler' }, ...[[0, 'Hayır'], [30, '30 dk sonra'], [60, '1 saat sonra'], [120, '2 saat sonra']]
+          .map(([dk, y]) => cip((+g.tekrarDk || 0) === dk, y, () => { g.tekrarDk = dk; })));
         const acik = h('textarea', { class: 'girdi', placeholder: 'Nasıl yapacaksın? (isteğe bağlı)', maxlength: 300, oninput: (e) => { g.aciklama = e.target.value; } }, g.aciklama || '');
         const sinir = h('input', { class: 'girdi', type: 'number', min: 1, max: 60, placeholder: 'Yok', value: g.aylikSinir || '', oninput: (e) => { g.aylikSinir = +e.target.value || undefined; } });
         const kisaDug = h('button', { type: 'button', class: `dug${g.kisalmaz ? ' acik' : ''}`, onclick: () => { g.kisalmaz = !g.kisalmaz; yenile(); } });
@@ -852,8 +861,10 @@
             taslak.gorevler.length > 1 ? h('button', { type: 'button', class: 'sil', 'aria-label': 'İşi sil', onclick: () => { taslak.gorevler.splice(i, 1); yenile(); } }, ikon('sil', 18)) : null),
           altSoru('Hangi günler?'), gunHazir, h('div', { style: { height: '8px' } }), gunler,
           altSoru('Kaç dakika?'), dkler,
-          altSoru('Kaçta hatırlatayım?'), saatler, g.saat ? h('div', { style: { marginTop: '8px' } }, saat) : null,
-          h('p', { class: 'soluk kucuk', style: { margin: '6px 2px 0' } }, g.saat ? 'O günlerde tam bu saatte bildirim gelir.' : `Saat yoksa ${v.ayar.ogle}'deki günlük hatırlatmada gelir.`),
+          altSoru('Kaçta hatırlatayım?'), saatler, g.saat ? h('div', { style: { marginTop: '8px' } }, saat, ekSaatKutu) : null,
+          h('p', { class: 'soluk kucuk', style: { margin: '6px 2px 0' } }, g.saat ? 'O günlerde bu saatlerde bildirim gelir. Önceden haber istersen daha erken bir saat ekle.' : `Saat yoksa ${v.ayar.ogle}'deki günlük hatırlatmada gelir.`),
+          g.saat ? altSoru('Yapmazsam tekrar hatırlatsın mı?') : null, g.saat ? tekrarlar : null,
+          g.saat && g.tekrarDk > 0 ? h('p', { class: 'soluk kucuk', style: { margin: '6px 2px 0' } }, 'Son saatten sonra en çok 3 kez tekrar gelir. "Yaptım" deyince susar.') : null,
           h('details', { class: 'ayrinti' }, h('summary', {}, 'Ayrıntılar'),
             h('div', { style: { marginTop: '10px' } }, acik,
               h('div', { class: 'alan', style: { marginTop: '12px' } }, h('label', {}, 'Aylık sınır (örn. ayda 12 canlı ders)'), sinir),
@@ -1019,7 +1030,7 @@
       bugun: d, bugunGun: M.GUNLER[M.haftaGunu(d)], saat: M.saatStr(Date.now()),
       gunler,
       bekleyenler: M.kalanlar(v).map((o) => ({ id: o.id, ad: M.isAdi(v, o), aslindaTarih: o.asil })),
-      planlar: v.planlar.map((pl) => ({ id: pl.id, ad: pl.ad, simge: pl.simge, aktif: pl.aktif, baslangic: pl.baslangic, bitis: pl.bitis || undefined, gorevler: pl.gorevler.map((g) => ({ id: g.id, ad: g.ad, dk: g.dk, saat: g.saat || undefined, gunler: (g.gunler || []).map((i) => GUN_KISA[i]) })) })),
+      planlar: v.planlar.map((pl) => ({ id: pl.id, ad: pl.ad, simge: pl.simge, aktif: pl.aktif, baslangic: pl.baslangic, bitis: pl.bitis || undefined, gorevler: pl.gorevler.map((g) => ({ id: g.id, ad: g.ad, dk: g.dk, saat: g.saat || undefined, ekSaatler: g.ekSaatler, tekrarDk: g.tekrarDk, gunler: (g.gunler || []).map((i) => GUN_KISA[i]) })) })),
       ayarlar: { ogle: v.ayar.ogle, aksam: v.ayar.aksam, eveDk: v.ayar.eveDk, gunlukSinir: v.ayar.gunlukSinir, ozet: v.ayar.ozet ? 'acik' : 'kapali' },
       eveGeldiBugun: !!(v.eve && v.eve.tarih === d),
       hatirlatmalar: v.notlar.filter((n) => n.tekrar !== 'yok' || n.tarih >= M.gunEkle(d, 15)).slice(0, 40).map((n) => ({ id: n.id, ad: n.baslik, ilkTarih: n.tarih, saat: n.saat || undefined, tekrar: n.tekrar })),

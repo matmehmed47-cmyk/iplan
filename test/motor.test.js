@@ -223,3 +223,20 @@ test('aylık not ayın son gününe kayar; Pazar işi borç olmaz; bitmiş iş e
   assert.equal(M.isAdi(v, M.ornek(v, `oe|canli|${PZT}`)), v.ornekler[`oe|canli|${PZT}`].ad);
   assert.notEqual(M.isAdi(v, M.ornek(v, `oe|canli|${PZT}`)), 'Yeni ad');
 });
+
+test('birden çok saat ve yapmazsan tekrar', () => {
+  const v = M.yeniVeri('2026-12-07'); v.kurulum = true;
+  M.planEkle(v, { ad: 'Ders', gorevler: [{ ad: 'Çalış', dk: 20, gunler: [0, 1, 2, 3, 4, 5, 6], saat: '16:00', ekSaatler: ['15:45', '16:00', 'bozuk'], tekrarDk: 60 }] }, '2026-12-07');
+  const g = v.planlar[0].gorevler[0];
+  assert.deepEqual(g.ekSaatler, ['15:45']);
+  assert.deepEqual(M.gorevSaatleri(g), ['15:45', '16:00']);
+  const a = M.alarmlar(v, new Date('2026-12-07T08:00:00').getTime(), 1).filter((x) => x.tur === 'is');
+  const saat = (x) => new Date(x.zaman).toTimeString().slice(0, 5);
+  assert.deepEqual(a.map(saat), ['15:45', '16:00', '17:00', '18:00', '19:00']);
+  assert.equal(a[0].kosullu, undefined);
+  assert.ok(a.slice(1).every((x) => x.kosullu));
+  assert.equal(new Set(a.map((x) => x.id)).size, 5);
+  // saat kaldırılınca ekler de gider
+  const s = M.planEkle(v, { ad: 'B', gorevler: [{ ad: 'x', gunler: [1], saat: null, ekSaatler: ['10:00'], tekrarDk: 30 }] }, '2026-12-07');
+  assert.equal(s.gorevler[0].ekSaatler, undefined); assert.equal(s.gorevler[0].tekrarDk, undefined);
+});

@@ -240,3 +240,16 @@ test('birden çok saat ve yapmazsan tekrar', () => {
   const s = M.planEkle(v, { ad: 'B', gorevler: [{ ad: 'x', gunler: [1], saat: null, ekSaatler: ['10:00'], tekrarDk: 30 }] }, '2026-12-07');
   assert.equal(s.gorevler[0].ekSaatler, undefined); assert.equal(s.gorevler[0].tekrarDk, undefined);
 });
+
+test('programdan silinen işin dünden kalanı gider', () => {
+  const v = M.yeniVeri('2026-12-04'); v.kurulum = true;
+  const p = M.planEkle(v, { ad: 'Spor', gorevler: [{ id: 'el', ad: 'El', dk: 15, gunler: [0, 1, 2, 3, 4, 5, 6] }, { id: 'bar', ad: 'Barfiks', dk: 15, gunler: [0, 1, 2, 3, 4, 5, 6] }] }, '2026-12-04');
+  const bar = M.gunIsleri(v, '2026-12-04').find((o) => o.gorevId === 'bar');
+  M.isaretle(v, bar.id, 'yapildi', '2026-12-04');
+  M.gunDonumu(v, '2026-12-05');
+  assert.ok(M.kalanlar(v).some((o) => o.gorevId === 'el'));
+  M.planGuncelle(v, p.id, { ...p, gorevler: [p.gorevler.find((g) => g.id === 'bar')] }, '2026-12-05');
+  assert.ok(!M.kalanlar(v).some((o) => o.gorevId === 'el'));
+  assert.ok(!Object.values(v.ornekler).some((o) => o.gorevId === 'el' && o.durum === 'bekliyor'));
+  assert.ok(Object.values(v.ornekler).some((o) => o.gorevId === 'bar' && o.durum === 'yapildi')); // yapılan geçmiş durur
+});

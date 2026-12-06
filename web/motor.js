@@ -187,7 +187,12 @@
     return liste.filter((o) => M.gorev(v, o.planId, o.gorevId) || o.ad);
   };
 
-  M.kalanlar = (v) => Object.values(v.ornekler).filter((o) => o.tarih == null && o.durum === 'bekliyor')
+  /** Programdan silinen işin bekleyen kayıtları da gider (geçmişte yapılanlar kalır). */
+  M.sahipsizTemizle = (v, bugun) => {
+    for (const [k, o] of Object.entries(v.ornekler))
+      if (o.durum === 'bekliyor' && (o.tarih == null || o.tarih >= bugun) && !M.gorev(v, o.planId, o.gorevId)) delete v.ornekler[k];
+  };
+  M.kalanlar = (v) => Object.values(v.ornekler).filter((o) => o.tarih == null && o.durum === 'bekliyor' && M.gorev(v, o.planId, o.gorevId))
     .sort((a, b) => (a.asil < b.asil ? -1 : 1));
 
   /** İşin adı: bitmiş işte o günkü adı (sonradan ad değişse de geçmiş değişmez), yoksa görevin şimdiki adı. */
@@ -235,6 +240,7 @@
 
   // ---------- gün dönümü: geçmiş günlerde yapılmayan işler "kalanlar"a düşer ----------
   M.gunDonumu = (v, bugun) => {
+    M.sahipsizTemizle(v, bugun);
     const degisti = [];
     let bas = v.sonKontrol ? M.gunEkle(v.sonKontrol, 1) : M.gunEkle(bugun, -1);
     const enEski = M.gunEkle(bugun, -60); // uzun süre açılmasa da geçmiş günler işlenir
@@ -505,6 +511,7 @@
         }
         return k;
       }) });
+    M.sahipsizTemizle(v, bugun);
     return p;
   };
 

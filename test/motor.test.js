@@ -265,3 +265,32 @@ test('randevuya önceden haber', () => {
   v.notBitti['n1|2026-12-08'] = true; // yapıldı denince önceden haberler de gelmez
   assert.equal(M.alarmlar(v, new Date('2026-12-06T08:00:00').getTime()).filter((x) => x.tur === 'not').length, 0);
 });
+
+test('aylık rapor ve yıl özeti', () => {
+  const v = kur(); // plan 30 Kasım'da başladı, bugün 7 Aralık Pazartesi
+  const yap = (gorev, d, durum = 'yapildi') => M.isaretle(v, `oe|${gorev}|${d}`, durum, d);
+  yap('canli', '2026-11-30');
+  yap('unite', '2026-12-01'); yap('tekrar', '2026-12-01', 'kisa'); yap('canli', '2026-12-02');
+  // 3 Aralık Perşembe hiçbir şey yapılmadı: seri kırılır
+  yap('canli', '2026-12-04'); yap('unite', '2026-12-05'); yap('unite', '2026-12-06'); // Pazar da yapıldı
+  v.notlar.push({ id: 'n1', baslik: 'Su iç', tarih: '2026-12-01', saat: null, tekrar: 'gun', istisna: [] });
+  v.notBitti['n1|2026-12-02'] = true; v.notBitti['n1|2026-12-03'] = 'atla'; // "yapılmadı" sayılmaz
+  const a = M.ayOzeti(v, '2026-12', PZT);
+  assert.equal(a.ayAd, 'Aralık'); assert.equal(a.bitti, false);
+  assert.deepEqual([a.planIs, a.notIs, a.toplam, a.kisa], [6, 1, 7, 1]);
+  assert.equal(a.dakika, 15 + 5 + 25 + 25 + 15 + 15); // kısa yapılan tekrar 5 dk
+  assert.deepEqual([a.oeDk, a.canli], [100, 2]);
+  assert.deepEqual([a.gunSayisi, a.aktifGun, a.enUzunSeri], [7, 5, 3]); // 4-5-6 Aralık
+  assert.deepEqual(a.enDolu, { tarih: '2026-12-01', sayi: 2 });
+  assert.equal(a.enIyiGun, 1); // Salı
+  assert.deepEqual(a.enCokIs, { ad: 'Ünite dersi', sayi: 3 });
+  assert.equal(a.planlar[0].ad, 'Open English');
+  assert.deepEqual(a.gecen, { toplam: 1, dakika: 25, aktifGun: 1, ayAd: 'Kasım' });
+  // kurulumdan önceki ayın raporu boş, geçen ay yok
+  assert.equal(M.ayOzeti(v, '2026-10', PZT).toplam, 0);
+  assert.equal(M.ayOzeti(v, '2026-11', PZT).gecen, null);
+  const y = M.yilOzeti(v, 2026, PZT);
+  assert.equal(y.toplam, 8); assert.equal(y.aylar[10], 1); assert.equal(y.aylar[11], 7); assert.equal(y.enIyiAy, 11);
+  assert.equal(M.ayEkle('2026-01', -1), '2025-12');
+  assert.deepEqual(M.ayAraligi('2028-02'), ['2028-02-01', '2028-02-29']);
+});

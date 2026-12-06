@@ -449,6 +449,7 @@
     const karo = (sinif, simge, rozet, ad, alt, fn) => h('button', { class: `karo ${sinif}`, type: 'button', onclick: fn },
       h('div', { class: 'karo-ust' }, h('span', { class: 'karo-simge' }, simge), rozet ? h('span', { class: 'karo-rozet' }, rozet) : null),
       h('div', {}, h('b', {}, ad), h('small', {}, alt)));
+    sayfa.append(ozetSeridi());
     sayfa.append(h('div', { class: 'karolar' },
       karo('k-bugun', '☀️', liste.length ? `${biten} / ${liste.length}` : null, 'Bugün', kal.length ? `Yapacaklarım · +${kal.length} kalan` : 'Yapacaklarım', () => git('bugun')),
       karo('k-plan', p ? p.simge : '✍️', p ? `🔥 ${M.seri(v, d)}` : null, 'Planım',
@@ -597,6 +598,10 @@
       h('button', { type: 'button', 'aria-label': 'Sonraki hafta', onclick: () => { haftaKay++; ciz(); } }, ikon('sag', 20))));
 
     if (haftaKay === 0) {
+      const yil = M.tarihOku(b).getFullYear();
+      sayfa.append(h('div', { class: 'ozet-giris' },
+        h('button', { type: 'button', class: 'og ay', onclick: () => ayRaporu(b.slice(0, 7)) }, h('span', {}, '📅'), h('b', {}, 'Aylık rapor'), h('small', {}, `${M.AYLAR[M.tarihOku(b).getMonth()]} nasıl gidiyor?`)),
+        h('button', { type: 'button', class: 'og yil', onclick: () => hikaye(M.yilOzeti(v, yil, bugun()), 'yil') }, h('span', {}, '✨'), h('b', {}, `${yil} özetim`), h('small', {}, 'Hikâye gibi izle'))));
       const p = M.haftaPuani(v, b);
       sayfa.append(h('div', { class: 'sayilar' },
         h('div', { class: 'sayi' }, h('b', {}, `🔥 ${M.seri(v, b)}`), h('span', {}, 'günlük seri')),
@@ -646,6 +651,220 @@
     }
     sayfa.append(h('button', { class: 'dugme sade tam', type: 'button', style: { marginTop: '6px' }, onclick: araFormu }, v.ara ? '⏸️ Arayı düzenle' : '⏸️ Ara ver (hastalık, tatil)'));
     kok.append(sayfa);
+  }
+
+  // =====================================================================
+  // AYLIK RAPOR ve YIL ÖZETİ (hikâye)
+  // =====================================================================
+  const fmt = (n) => Number(n).toLocaleString('tr-TR');
+  const sureYaz = (dk) => (dk < 60 ? `${dk} dk` : `${Math.floor(dk / 60)} sa${dk % 60 ? ` ${dk % 60} dk` : ''}`);
+  const sureBuyuk = (dk) => (dk < 60 ? { n: dk, birim: 'dakika' } : { n: Math.round(dk / 6) / 10, birim: 'saat' });
+  const azHareket = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** Verilerden bir "iPlan karakteri" çıkar (Spotify'daki dinleyici tipi gibi). */
+  function karakter(r) {
+    const oran = r.gunSayisi ? r.aktifGun / r.gunSayisi : 0;
+    if (r.enUzunSeri >= 14) return ['🏔️', 'Zirve Tırmanıcısı', `${r.enUzunSeri} gün üst üste bırakmadın. Vazgeçmek senin sözlüğünde yok.`];
+    if (oran >= 0.8) return ['☀️', 'Her Gün Sahnede', 'Günlerinin neredeyse hepsinde bir şey yaptın. İstikrar senin süper gücün.'];
+    if (r.planIs && r.kisa / r.planIs >= 0.15) return ['🌱', 'Az Ama Hiç Bırakmayan', 'Yorgun günlerde bile “kısa da olsa yaparım” dedin. Asıl başarı bu.'];
+    if (r.enIyiGun === 5) return ['🌙', 'Hafta Sonu Savaşçısı', 'Herkes dinlenirken sen çalıştın. Cumartesiler senin.'];
+    if (r.enIyiGun === 0) return ['🚀', 'Pazartesi Roketi', 'Haftaya hep güçlü başladın. Pazartesi sendromu sana uğramıyor.'];
+    if (r.notIs > r.planIs) return ['🗒️', 'Liste Ustası', 'Kendi eklediğin işleri bir bir kapattın. Aklındakini unutmuyorsun.'];
+    return ['🧭', 'Kendi Yolunun Kaşifi', 'Kendi ritmini buldun. Yavaş ya da hızlı, hep ileri.'];
+  }
+
+  /** Aylık rapor: alttan açılan kart. Oklarla aylar arasında gezilir. */
+  function ayRaporu(ay) {
+    const kap = h('div', { class: 'rapor' });
+    const enEski = (v.olusturma || bugun()).slice(0, 7), buAy = bugun().slice(0, 7);
+    const yaz = (a) => {
+      const r = M.ayOzeti(v, a, bugun());
+      const fark = r.gecen ? r.toplam - r.gecen.toplam : null;
+      const kalan = M.gunFarki(bugun(), M.ayAraligi(a)[1]);
+      const ok = (yon, ad, acik) => h('button', { type: 'button', class: 'rp-ok', 'aria-label': ad, disabled: !acik, onclick: () => yaz(M.ayEkle(a, yon)) }, ikon(yon < 0 ? 'sol' : 'sag', 20));
+      const ust = h('div', { class: 'rp-ust' },
+        h('div', { class: 'rp-nav' }, ok(-1, 'Önceki ay', a > enEski), h('div', {}, h('small', {}, 'AYLIK RAPOR'), h('b', {}, `${r.ayAd} ${r.yil}`)), ok(1, 'Sonraki ay', a < buAy)),
+        h('div', { class: 'rp-dev' }, h('span', { class: 'rp-sayi' }, fmt(r.toplam)), h('span', {}, 'iş bitirdin')),
+        !r.bitti ? h('span', { class: 'rp-cip' }, `⏳ Ay sürüyor · ${kalan} gün var`) :
+        fark == null ? h('span', { class: 'rp-cip' }, '✨ İlk ayın') :
+          h('span', { class: 'rp-cip' }, fark > 0 ? `↑ ${r.gecen.ayAd}'a göre ${fark} fazla` : fark < 0 ? `↓ ${r.gecen.ayAd}'a göre ${-fark} az` : `= ${r.gecen.ayAd} ile aynı`));
+      if (!r.toplam) {
+        kap.replaceChildren(ust, h('div', { class: 'kart bos', style: { boxShadow: 'none' } }, h('div', { class: 'buyuk' }, '🌙'), h('h3', {}, 'Bu ay henüz iş yok'), h('p', {}, a === buAy ? 'Bir şey bitirdiğinde burada görünecek.' : 'Bu ayda kayıt bulunamadı.')));
+        return;
+      }
+      const oe = v.planlar.find((p) => p.id === 'oe');
+      const canliG = oe && oe.gorevler.find((g) => g.aylikSinir);
+      const kutu = (simge, deger, ad) => h('div', { class: 'rp-kutu' }, h('span', {}, simge), h('b', {}, deger), h('small', {}, ad));
+      const kutular = h('div', { class: 'rp-kutular' },
+        kutu('⏱️', sureYaz(r.dakika), 'odak süresi'),
+        kutu('📅', `${r.aktifGun}/${r.gunSayisi}`, 'aktif gün'),
+        kutu('🔥', `${r.enUzunSeri} gün`, 'en uzun seri'),
+        canliG ? kutu('🎟️', `${r.canli}/${canliG.aylikSinir}`, 'canlı ders') : kutu('🗒️', r.notIs, 'kendi işin'));
+      // ısı haritası: ayın günleri
+      const [ab, as] = M.ayAraligi(a);
+      const max = Math.max(1, ...Object.values(r.gunler).map((x) => x.plan + x.not));
+      const harita = h('div', { class: 'rp-harita' }, M.KISA.map((k) => h('span', { class: 'rp-gb' }, k[0])));
+      for (let k = 0; k < M.haftaGunu(ab); k++) harita.append(h('span'));
+      for (let d = ab; d <= as; d = M.gunEkle(d, 1)) {
+        const x = r.gunler[d], n = x ? x.plan + x.not : 0;
+        const dis = d > bugun() || d < r.bas;
+        harita.append(h('span', { class: `rp-h s${n ? Math.ceil((n / max) * 4) : 0}${dis ? ' dis' : ''}${d === bugun() ? ' bugun' : ''}`, title: `${kisaTarih(d)}: ${n} iş` }, M.tarihOku(d).getDate()));
+      }
+      const enPlan = Math.max(1, ...r.planlar.map((p) => p.is));
+      const planlar = r.planlar.map((p) => h('div', { class: 'rp-plan', '--renk': p.renk },
+        h('div', { class: 'rp-plan-ad' }, h('span', {}, `${p.simge} ${p.ad}`), h('small', {}, `${p.is} iş${p.dk ? ' · ' + sureYaz(p.dk) : ''}`)),
+        h('span', { class: 'cubuk' }, h('i', { style: { width: `${(p.is / enPlan) * 100}%` } }))));
+      const satir = (simge, ad, deger) => h('div', { class: 'rp-satir' }, h('span', { class: 'rp-s-simge' }, simge), h('span', {}, ad), h('b', {}, deger));
+      const [ks, ka] = karakter(r);
+      const soz = !r.bitti ? `Ay daha bitmedi, ${kalan} gün var. Haritayı doldurmaya devam 💪` : !r.gecen ?'Her şey bir yerden başlar. Bu ay başladın, gerisi gelir ✨'
+        : fark > 0 ? `Geçen aydan daha iyi gittin. Yükseliştesin 📈`
+          : fark < 0 ? 'Bu ay biraz yavaştı. Sorun değil, yeni ay yeni sayfa 🌱' : 'Aynı tempoyu korudun. İstikrar da bir başarı 💪';
+      kap.replaceChildren(...[ust, kutular,
+        h('div', { class: 'rp-baslik' }, 'Ayın haritası', h('small', {}, 'koyu = dolu gün')), harita,
+        r.planlar.length ? h('div', { class: 'rp-baslik' }, 'Planlara göre') : null, ...planlar,
+        h('div', { class: 'rp-baslik' }, 'Öne çıkanlar'),
+        h('div', { class: 'rp-satirlar' },
+          r.enIyiGun != null ? satir('📆', 'En verimli günün', M.GUNLER[r.enIyiGun]) : null,
+          r.enCokIs ? satir('🎵', 'Ayın marşı', `${r.enCokIs.ad} · ${r.enCokIs.sayi}×`) : null,
+          r.enDolu ? satir('⚡', 'En dolu gün', `${kisaTarih(r.enDolu.tarih)} · ${r.enDolu.sayi} iş`) : null,
+          r.kisa ? satir('🌱', '“Kısa yaptım” dediğin', `${r.kisa} kez`) : null,
+          satir(ks, 'Ayın karakteri', ka)),
+        h('p', { class: 'rp-soz' }, soz),
+        h('button', { class: 'dugme tam rp-izle', type: 'button', onclick: () => hikaye(r, 'ay') }, '▶ Hikâye olarak izle')].filter(Boolean));
+    };
+    yaz(ay);
+    tabaka(kap);
+  }
+
+  // ---------- tam ekran hikâye (Spotify Wrapped tarzı) ----------
+  let acikHikaye = null;
+  function hikayeKapat() { if (!acikHikaye) return false; const x = acikHikaye; acikHikaye = null; x.kapat(); return true; }
+
+  function slaytlar(r, tur) {
+    const baslik = tur === 'yil' ? `${r.yil}` : `${r.ayAd} ${r.yil}`;
+    const donem = tur === 'yil' ? 'bu yıl' : 'bu ay';
+    const ust = (t) => h('div', { class: 'hk-ust' }, t);
+    const dev = (n, birim) => h('div', { class: 'hk-dev' }, h('span', { class: 'hk-sayi', 'data-n': n }, fmt(n)), birim ? h('span', { class: 'hk-birim' }, birim) : null);
+    const alt = (t) => h('p', { class: 'hk-alt' }, t);
+    const emo = (e) => h('div', { class: 'hk-emo' }, e);
+    const cubuklar = (deg, etk, vurgu) => {
+      const m = Math.max(1, ...deg);
+      return h('div', { class: 'hk-cubuklar' }, deg.map((x, k) => h('div', { class: `hk-cubuk${k === vurgu ? ' vurgu' : ''}` },
+        h('span', { class: 'hk-c-ic' }, h('i', { style: { height: `${Math.max(4, (x / m) * 100)}%`, animationDelay: `${0.5 + k * 0.06}s` } })), h('small', {}, etk[k]))));
+    };
+    const L = [];
+    const ekle = (renk, icerik) => L.push({ renk, icerik });
+    ekle(['#5a4bd8', '#c04bd8'], () => [emo('✨'), ust(`${baslik.toLocaleUpperCase('tr')} ÖZETİN`), h('h1', { class: 'hk-h1' }, `${v.ad || 'Hocam'}, ${donem} neler yaptın, bir bakalım mı?`), alt('Dokun: ileri · Sola dokun: geri · Basılı tut: dur')]);
+    ekle(['#e3365f', '#ff9a5c'], () => [ust(`${donem.toLocaleUpperCase('tr')} TOPLAM`), dev(r.toplam), h('div', { class: 'hk-h2' }, 'iş bitirdin'),
+      alt(`${r.notIs ? `${r.planIs} tanesi planından, ${r.notIs} tanesi kendi eklediklerin.` : 'Hepsi planından.'}${r.kisa ? ` ${r.kisa} kez “kısa yaptım” dedin ama bırakmadın.` : ''}`)]);
+    if (r.dakika) {
+      const s = sureBuyuk(r.dakika);
+      ekle(['#11865a', '#4fd6a0'], () => [emo('⏱️'), ust('ODAKLANDIĞIN SÜRE'), dev(s.n, s.birim), alt(`Bu, 30 dakikalık ${fmt(Math.round(r.dakika / 30))} ders saati eder 📚`)]);
+    }
+    const oe = v.planlar.find((p) => p.id === 'oe');
+    if (oe && r.oeDk) {
+      const s = sureBuyuk(r.oeDk);
+      ekle(['#2050d8', '#6fa8ff'], () => [emo('🇬🇧'), ust('İNGİLİZCEYE AYIRDIĞIN'), dev(s.n, s.birim),
+        alt(r.canli ? `${r.canli} canlı derse girdin. Konuşma kası böyle gelişir 🗣️` : 'Her dakika kulağına ve diline yatırım 🗣️')]);
+    }
+    const oran = r.gunSayisi ? Math.round((r.aktifGun / r.gunSayisi) * 100) : 0;
+    ekle(['#d98a00', '#ffd166'], () => [emo('📅'), ust('SAHNEDE OLDUĞUN GÜN'), dev(r.aktifGun, `/ ${r.gunSayisi} gün`), alt(`Günlerinin %${oran} kadarında bir şey yaptın.`)]);
+    ekle(['#c7362e', '#ff8a4c'], () => [h('div', { class: 'hk-emo alev' }, '🔥'), ust('EN UZUN SERİN'), dev(r.enUzunSeri, 'gün'),
+      alt(r.enUzunSeri >= 7 ? 'Bir haftadan uzun, hiç kopmadan. Bu disiplin 💎' : 'Her seri bir gün başlar. Bir sonrakini daha uzun yapalım 💪')]);
+    if (r.enIyiGun != null) {
+      ekle(['#6d28d9', '#c084fc'], () => [ust('SENİN GÜNÜN'), h('div', { class: 'hk-h1 buyuk' }, M.GUNLER[r.enIyiGun]),
+        alt(`En çok iş bitirdiğin gün ${M.GUNLER[r.enIyiGun].toLowerCase()}.`), cubuklar(r.haftaGunleri, M.KISA, r.enIyiGun)]);
+    }
+    if (tur === 'yil' && r.enIyiAy != null) {
+      ekle(['#0b6f88', '#2fd3ee'], () => [ust('EN PARLAK AYIN'), h('div', { class: 'hk-h1 buyuk' }, M.AYLAR[r.enIyiAy]),
+        alt(`${fmt(r.aylar[r.enIyiAy])} işle yılın zirvesi.`), cubuklar(r.aylar, M.AYLAR.map((a) => a[0]), r.enIyiAy)]);
+    } else if (r.enDolu) {
+      ekle(['#0b6f88', '#2fd3ee'], () => [emo('⚡'), ust('EN DOLU GÜNÜN'), h('div', { class: 'hk-h1 buyuk' }, kisaTarih(r.enDolu.tarih)), alt(`O gün tam ${r.enDolu.sayi} iş bitirdin.`)]);
+    }
+    if (r.enCokIsler.length) {
+      ekle(['#121620', '#2c3346'], () => [ust(tur === 'yil' ? 'YILIN LİSTESİ' : 'AYIN LİSTESİ'), h('div', { class: 'hk-h2 sol' }, 'En çok yaptıkların'),
+        h('ol', { class: 'hk-liste' }, r.enCokIsler.map((x, k) => h('li', { style: { animationDelay: `${0.4 + k * 0.18}s` } }, h('span', { class: 'hk-no' }, k + 1), h('span', { class: 'hk-ad' }, x.ad), h('b', {}, `${x.sayi}×`))))]);
+    }
+    const [ks, ka, kd] = karakter(r);
+    ekle(['#4b3fd0', '#e3365f'], () => [ust('İPLAN KARAKTERİN'), h('div', { class: 'hk-emo kocaman' }, ks), h('div', { class: 'hk-h1' }, ka), alt(kd)]);
+    ekle(['#161a26', '#3a3361'], () => {
+      const k = (e, d, a) => h('div', { class: 'hk-k' }, h('span', {}, e), h('b', {}, d), h('small', {}, a));
+      return [h('div', { class: 'hk-son' },
+        h('div', { class: 'hk-son-bas' }, h('b', {}, `${v.ad || 'Hocam'} · ${baslik}`), h('small', {}, 'iPlan özeti')),
+        h('div', { class: 'hk-son-ust' }, h('span', { class: 'hk-emo' }, ks), h('div', {}, h('small', {}, 'Karakterin'), h('b', {}, ka))),
+        h('div', { class: 'hk-son-grid' },
+          k('✅', fmt(r.toplam), 'iş'), k('⏱️', sureYaz(r.dakika), 'odak'), k('📅', r.aktifGun, 'aktif gün'), k('🔥', r.enUzunSeri, 'en uzun seri'),
+          k('📆', r.enIyiGun != null ? M.GUNLER[r.enIyiGun] : '—', 'senin günün'), k('🎵', r.enCokIs ? r.enCokIs.ad : '—', 'en çok'))),
+      alt('Saklamak istersen ekran görüntüsü al 📸'),
+      h('div', { class: 'hk-dugmeler' },
+        h('button', { type: 'button', class: 'hk-dug', 'data-git': 'bas' }, '↺ Baştan'),
+        h('button', { type: 'button', class: 'hk-dug acik', 'data-git': 'kapat' }, 'Kapat'))];
+    });
+    return L;
+  }
+
+  function hikaye(r, tur) {
+    if (!r || !r.toplam) { yudum('Özet için henüz bitmiş iş yok'); return; }
+    tabakaKapat(true); hikayeKapat();
+    const L = slaytlar(r, tur);
+    let i = 0, basTut = 0;
+    const segler = h('div', { class: 'hk-segler' }, L.map(() => h('span', { class: 'hk-seg' }, h('i'))));
+    const sahne = h('div', { class: 'hk-sahne' });
+    const kok = h('div', { class: 'hikaye', role: 'dialog', 'aria-label': 'Özet hikâyesi' }, sahne, segler,
+      h('button', { type: 'button', class: 'hk-kapat', 'aria-label': 'Kapat', 'data-git': 'kapat' }, '✕'));
+    const saydir = (el) => el.querySelectorAll('.hk-sayi').forEach((s) => {
+      const hedef = Number(s.dataset.n); if (azHareket() || !hedef) return;
+      const t0 = performance.now(), kesir = hedef % 1 !== 0;
+      const adim = (t) => { const p = Math.min(1, (t - t0) / 1100), e = 1 - Math.pow(1 - p, 3);
+        s.textContent = fmt(kesir ? Math.round(hedef * e * 10) / 10 : Math.round(hedef * e)); if (p < 1 && s.isConnected) requestAnimationFrame(adim); };
+      requestAnimationFrame(adim);
+    });
+    const goster = (n) => {
+      i = Math.max(0, Math.min(L.length - 1, n));
+      [...segler.children].forEach((s, k) => { s.className = `hk-seg${k < i ? ' dolu' : k === i ? ' acik' : ''}`; });
+      const yeni = h('i'); segler.children[i].replaceChildren(yeni);
+      if (i < L.length - 1) yeni.addEventListener('animationend', () => { if (acikHikaye) goster(i + 1); });
+      const s = L[i];
+      const el = h('div', { class: 'hk-slayt', style: { background: `linear-gradient(160deg, ${s.renk[0]}, ${s.renk[1]})` } },
+        h('span', { class: 'hk-blob b1' }), h('span', { class: 'hk-blob b2' }),
+        h('div', { class: 'hk-ic' }, s.icerik().map((c, k) => { c.style.setProperty('--s', k); c.classList.add('hk-y'); return c; })));
+      sahne.replaceChildren(el); saydir(el);
+    };
+    kok.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; basTut = Date.now(); kok.classList.add('durdu'); });
+    kok.addEventListener('pointerup', (e) => {
+      kok.classList.remove('durdu');
+      const b = e.target.closest('button');
+      if (b) { if (b.dataset.git === 'kapat') hikayeKapat(); else if (b.dataset.git === 'bas') goster(0); return; }
+      if (Date.now() - basTut > 300) return; // basılı tutuldu: sadece durdu
+      goster(e.clientX < window.innerWidth * 0.3 ? i - 1 : i + 1);
+    });
+    kok.addEventListener('pointercancel', () => kok.classList.remove('durdu'));
+    document.body.append(kok);
+    document.body.classList.add('hk-acik');
+    requestAnimationFrame(() => kok.classList.add('acik'));
+    acikHikaye = { kapat: () => { kok.classList.remove('acik'); document.body.classList.remove('hk-acik'); setTimeout(() => kok.remove(), 250); } };
+    goster(0);
+  }
+
+  /** Ana sayfadaki duyuru: ayın ilk haftası geçen ayın raporu, 15 Aralık–15 Ocak yıl özeti. */
+  function ozetSeridi() {
+    const b = bugun(), t = M.tarihOku(b), gun = t.getDate(), ay = t.getMonth();
+    const gizle = (k) => (e) => { e.stopPropagation(); degistir(() => { v.ozetGizli = k; }); };
+    const serit = (k, sinif, simge, bas, alt, fn) => (v.ozetGizli === k ? null : h('div', { class: `ozet-serit ${sinif}`, role: 'button', tabindex: 0, onclick: fn },
+      h('span', { class: 'os-simge' }, simge), h('div', { class: 'os-yazi' }, h('b', {}, bas), h('small', {}, alt)),
+      h('button', { type: 'button', class: 'os-kapat', 'aria-label': 'Gizle', onclick: gizle(k) }, '✕')));
+    if ((ay === 11 && gun >= 15) || (ay === 0 && gun <= 15)) {
+      const yil = ay === 0 ? t.getFullYear() - 1 : t.getFullYear();
+      const r = M.yilOzeti(v, yil, b);
+      if (r.toplam) return serit(`yil-${yil}`, 'yil', '✨', `${yil} özetin hazır`, 'Yılını hikâye gibi izle →', () => hikaye(M.yilOzeti(v, yil, bugun()), 'yil'));
+    }
+    if (gun <= 7) {
+      const onceki = M.ayEkle(b.slice(0, 7), -1);
+      if (v.olusturma && v.olusturma.slice(0, 7) > onceki) return null;
+      const r = M.ayOzeti(v, onceki, b);
+      if (r.toplam) return serit(`ay-${onceki}`, 'ay', '📅', `${r.ayAd} raporun hazır`, `${r.toplam} iş · ${sureYaz(r.dakika)} · dokun, bak →`, () => ayRaporu(onceki));
+    }
+    return null;
   }
 
   // =====================================================================
@@ -1478,7 +1697,7 @@
   }
   window.iplanDondu = tazele;
   /** Geri tuşu: açık bir pencere varsa onu kapat, yoksa uygulamayı arka plana al. */
-  window.iplanGeri = () => { if (acikTabaka) { tabakaKapat(); return true; } if (v && v.kurulum && ekran !== 'ana') { git('ana'); return true; } return false; };
+  window.iplanGeri = () => { if (hikayeKapat()) return true; if (acikTabaka) { tabakaKapat(); return true; } if (v && v.kurulum && ekran !== 'ana') { git('ana'); return true; } return false; };
   window.iplanAc = (e) => { if (e && v.kurulum) { ekran = { planlar: 'plan' }[e] || e; ciz(); } };
   /** Telefon yeni tasarımı indirince çağırır: pencere açık değilse hemen, açıksa kapanınca yenilenir. */
   window.iplanYeniArayuz = () => { if (acikTabaka) { yenidenYukle = true; return 'bekle'; } location.reload(); return 'tamam'; };
@@ -1516,6 +1735,11 @@
     surumDenetle();
     if (kurtarildi) yudum('Veri dosyan bozulmuştu. Bir önceki hâline döndürdüm ✓');
     if (okunamadi) veriOkunamadi();
+    if (params.has('demo')) { // önizleme: ?ac=rapor | ?ac=ozet
+      const ac = params.get('ac');
+      if (ac === 'rapor') ayRaporu(bugun().slice(0, 7));
+      if (ac === 'ozet') hikaye(M.yilOzeti(v, M.tarihOku(bugun()).getFullYear(), bugun()), 'yil');
+    }
     if (K.acildi) K.acildi(); // yeni indirilen ekran sorunsuz açıldı
   }
 
@@ -1548,6 +1772,6 @@
   }
 
   document.addEventListener('visibilitychange', () => { if (!document.hidden && v) tazele(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tabakaKapat(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !hikayeKapat()) tabakaKapat(); });
   basla();
 })();

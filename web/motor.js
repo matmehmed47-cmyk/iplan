@@ -348,6 +348,80 @@
     return { kullanilan: n, sinir: g.aylikSinir, kalanGun: M.gunFarki(bugun, ayinSonu) };
   };
 
+  // ---------- dönem özetleri: aylık rapor ve yıl özeti (hepsi telefonda hesaplanır) ----------
+  /** Bir işin kaç dakika sayıldığı: kısa yapılan en çok 5 dk. */
+  const isDk = (g, o) => (!g || !g.dk ? 0 : o.durum === 'kisa' ? Math.min(5, g.dk) : g.dk);
+  /** bas..son arasında (kurulum gününe ve bugüne kırpılır) neler yapıldı. */
+  M.donemOzeti = (v, bas, son, bugun) => {
+    const ilk = v.olusturma && v.olusturma > bas ? v.olusturma : bas;
+    const sonGun = son > bugun ? bugun : son;
+    const gunler = {}; // tarih -> { plan, not }
+    const planlar = {}, isler = {};
+    let planIs = 0, notIs = 0, kisa = 0, dakika = 0, oeDk = 0, canli = 0;
+    const say = (d, tur) => { (gunler[d] = gunler[d] || { plan: 0, not: 0 })[tur]++; };
+    for (const o of Object.values(v.ornekler)) {
+      if (!M.bittiMi(o) || !o.tarih || o.tarih < ilk || o.tarih > sonGun) continue;
+      const g = M.gorev(v, o.planId, o.gorevId), p = M.plan(v, o.planId);
+      const dk = isDk(g, o);
+      planIs++; dakika += dk;
+      if (o.durum === 'kisa') kisa++;
+      if (o.planId === 'oe') oeDk += dk;
+      if (g && g.aylikSinir && o.durum === 'yapildi') canli++;
+      say(o.tarih, 'plan');
+      const pk = planlar[o.planId] = planlar[o.planId] || { id: o.planId, ad: p ? p.ad : 'Eski plan', simge: p ? p.simge : '📌', renk: p ? p.renk : '#8b6cff', is: 0, dk: 0 };
+      pk.is++; pk.dk += dk;
+      const ad = M.isAdi(v, o); isler[ad] = (isler[ad] || 0) + 1;
+    }
+    for (const [k, x] of Object.entries(v.notBitti || {})) {
+      if (x !== true) continue;
+      const d = k.slice(k.lastIndexOf('|') + 1);
+      if (d < ilk || d > sonGun) continue;
+      notIs++; say(d, 'not');
+    }
+    // Günler: aktif gün, en dolu gün, haftanın günleri ve dönem içindeki en uzun seri (seri ile aynı kural)
+    const haftaGunleri = [0, 0, 0, 0, 0, 0, 0];
+    let gunSayisi = 0, aktifGun = 0, seri = 0, enUzunSeri = 0, enDolu = null;
+    for (let d = ilk; d <= sonGun; d = M.gunEkle(d, 1)) {
+      gunSayisi++;
+      const x = gunler[d], n = x ? x.plan + x.not : 0;
+      if (n) { aktifGun++; haftaGunleri[M.haftaGunu(d)] += n; if (!enDolu || n > enDolu.sayi) enDolu = { tarih: d, sayi: n }; }
+      if (x && x.plan) { seri++; if (seri > enUzunSeri) enUzunSeri = seri; continue; }
+      if (d === bugun || M.araMi(v, d) || M.haftaGunu(d) === 6) continue; // nötr gün
+      const planli = M.gunIsleri(v, d).some((o) => o.durum !== 'birakildi' && o.durum !== 'ara') ||
+        Object.values(v.ornekler).some((o) => o.asil === d && o.durum !== 'ara');
+      if (planli) seri = 0;
+    }
+    const enIyi = Math.max(...haftaGunleri);
+    const cokIs = Object.entries(isler).sort((a, b) => b[1] - a[1])[0];
+    return {
+      bas: ilk, son: sonGun, gunSayisi, aktifGun, toplam: planIs + notIs, planIs, notIs, kisa, dakika, oeDk, canli,
+      enUzunSeri, enDolu, haftaGunleri, enIyiGun: enIyi ? haftaGunleri.indexOf(enIyi) : null,
+      enCokIs: cokIs ? { ad: cokIs[0], sayi: cokIs[1] } : null,
+      enCokIsler: Object.entries(isler).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([ad, sayi]) => ({ ad, sayi })),
+      planlar: Object.values(planlar).sort((a, b) => b.is - a.is), gunler,
+    };
+  };
+  /** 'YYYY-MM' ayının ilk ve son günü. */
+  M.ayAraligi = (ay) => { const [y, m] = ay.split('-').map(Number); return [`${ay}-01`, M.tarihStr(new Date(y, m, 0))]; };
+  M.ayEkle = (ay, n) => { const [y, m] = ay.split('-').map(Number); return M.tarihStr(new Date(y, m - 1 + n, 1)).slice(0, 7); };
+  /** Aylık rapor: o ay + geçen ayla karşılaştırma. */
+  M.ayOzeti = (v, ay, bugun) => {
+    const [bas, son] = M.ayAraligi(ay);
+    const o = M.donemOzeti(v, bas, son, bugun);
+    const [gb, gs] = M.ayAraligi(M.ayEkle(ay, -1));
+    const g = v.olusturma && gs < v.olusturma ? null : M.donemOzeti(v, gb, gs, bugun);
+    return { ...o, ay, ayAd: M.AYLAR[+ay.slice(5) - 1], yil: +ay.slice(0, 4), bitti: son < bugun,
+      gecen: g && g.toplam ? { toplam: g.toplam, dakika: g.dakika, aktifGun: g.aktifGun, ayAd: M.AYLAR[+gb.slice(5, 7) - 1] } : null };
+  };
+  /** Yıl özeti: yıl boyunca her şey + ay ay dağılım. */
+  M.yilOzeti = (v, yil, bugun) => {
+    const o = M.donemOzeti(v, `${yil}-01-01`, `${yil}-12-31`, bugun);
+    const aylar = Array(12).fill(0);
+    for (const [d, x] of Object.entries(o.gunler)) aylar[+d.slice(5, 7) - 1] += x.plan + x.not;
+    const enIyi = Math.max(...aylar);
+    return { ...o, yil, aylar, enIyiAy: enIyi ? aylar.indexOf(enIyi) : null };
+  };
+
   // ---------- notlar ----------
   M.notGunuMu = (n, d) => {
     if (d < n.tarih || (n.bitis && d > n.bitis) || (n.istisna || []).includes(d)) return false;

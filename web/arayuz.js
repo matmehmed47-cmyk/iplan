@@ -52,11 +52,20 @@
 
   // ---------- kaydetme ve geri alma ----------
   let kayitKilit = false; // veri okunamadıysa, kullanıcı karar verene kadar hiçbir şey yazılmaz
+  // Değişmeyen veri ve bildirim listesi tekrar yazılmaz (açılışı yavaşlatıyordu)
+  let sonYazilan = null;
   function kaydet() {
     if (kayitKilit) return;
-    K.veriYaz(JSON.stringify(v));
-    try { K.alarmlariKur(JSON.stringify(M.alarmlar(v, Date.now()))); } catch (e) { console.error(e); }
+    const ham = JSON.stringify(v);
+    if (ham !== sonYazilan) { K.veriYaz(ham); sonYazilan = ham; }
+    try {
+      const a = JSON.stringify(M.alarmlar(v, Date.now()));
+      let eski = null; try { eski = localStorage.getItem('iplan-son-alarm'); } catch (e) { /* yok */ }
+      if (a !== eski) { K.alarmlariKur(a); try { localStorage.setItem('iplan-son-alarm', a); } catch (e) { /* yok */ } }
+    } catch (e) { console.error(e); }
   }
+  /** Önce ekran görünsün, kaydetme bir sonraki karede. */
+  const sonraKaydet = () => requestAnimationFrame(() => setTimeout(kaydet, 0));
   let yudumZaman = null;
   function yudum(mesaj, geriAl) {
     const y = document.getElementById('yudum');
@@ -1706,8 +1715,8 @@
     if (olaylar.length) { M.olaylariUygula(v, olaylar); document.getElementById('yudum').classList.remove('acik'); } // eski geri al artık güvenli değil
     M.gunDonumu(v, bugun());
     const bir = v.sonBirakilan; if (bir) delete v.sonBirakilan;
-    kaydet();
     ciz();
+    sonraKaydet();
     if (bir) yudum(`${bir} eski iş 14 günü geçtiği için listeden kaldırıldı`);
     if (window.iplanIzinYenile) try { window.iplanIzinYenile(); } catch (e) { /* ekran değişti */ }
   }

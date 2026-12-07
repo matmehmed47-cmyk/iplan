@@ -15,6 +15,9 @@ import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.View
+import android.view.ViewTreeObserver
+import java.util.concurrent.Executors
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -33,6 +36,10 @@ class AnaEkran : Activity() {
     private lateinit var web: WebView
     private var dosyaSecici: ValueCallback<Array<Uri>>? = null
     private var hazir = false
+    /** Ekran ilk kez çizildi mi (JS "acildi" der). O zamana kadar telefonun açılış simgesi ekranda kalır, siyah görünmez. */
+    @Volatile private var ekranHazir = false
+    /** Bildirim kurma sırayla ve arka planda: ekranı bekletmez. */
+    private val alarmSirasi = Executors.newSingleThreadExecutor()
     private var bekleyenEkran: String? = null
     // Canlı ses yazma: konuştukça yazı sayfaya akar, kullanıcı durdurana kadar dinler.
     private var dinleyici: SpeechRecognizer? = null
@@ -43,6 +50,14 @@ class AnaEkran : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val acilis = System.currentTimeMillis()
+        val icerik = findViewById<View>(android.R.id.content)
+        icerik.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!ekranHazir && System.currentTimeMillis() - acilis < 3000) { icerik.postDelayed({ icerik.invalidate() }, 30); return false }
+                icerik.viewTreeObserver.removeOnPreDrawListener(this); return true
+            }
+        })
         Bildirim.kanallar(this)
         Arayuz.hazirla(this)
         val yukleyici = WebViewAssetLoader.Builder().addPathHandler("/assets/", Arayuz.Yol(this)).build()
@@ -240,8 +255,8 @@ class AnaEkran : Activity() {
         } catch (_: Exception) { false }
         @JavascriptInterface fun olaylariAl(): String = Alarmlar.olaylariAl(this@AnaEkran)
         @JavascriptInterface fun kacanlar(): Int = Alarmlar.kacanlar(this@AnaEkran)
-        @JavascriptInterface fun acildi() = Arayuz.acildi(this@AnaEkran)
-        @JavascriptInterface fun alarmlariKur(s: String) = Alarmlar.kur(this@AnaEkran, s)
+        @JavascriptInterface fun acildi() { ekranHazir = true; Arayuz.acildi(this@AnaEkran) }
+        @JavascriptInterface fun alarmlariKur(s: String) { alarmSirasi.execute { try { Alarmlar.kur(this@AnaEkran, s) } catch (_: Exception) {} } }
 
         @JavascriptInterface fun bildirimDurum(): String {
             val izin = Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

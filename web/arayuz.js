@@ -409,7 +409,6 @@
   // ANA SAYFA
   // =====================================================================
   let yaklasanAcik = false;
-  const ykGun = (g) => { const f = M.gunFarki(bugun(), g); return f === 1 ? 'Yarın' : f < 7 ? M.GUNLER[M.haftaGunu(g)] : `${kisaTarih(g)} ${M.KISA[M.haftaGunu(g)]}`; };
   function anaCiz(kok) {
     const d = bugun();
     const sayfa = h('div', { class: 'sayfa' });
@@ -444,10 +443,14 @@
     const yak = M.yaklasanlar(v, d);
     if (yak.length) {
       const gorunen = yaklasanAcik ? yak : yak.slice(0, 4);
-      sayfa.append(h('div', { class: 'yaklasan' }, h('div', { class: 'bolum-ad' }, 'YAKLAŞANLAR'),
-        ...gorunen.map(({ n, d: g }) => h('div', { class: 'yk-satir', onclick: () => notMenu(n, g) },
-          h('span', { class: 'yk-ad' }, n.baslik),
-          h('span', { class: 'yk-zaman' }, `${ykGun(g)}${n.saat ? ' · ' + n.saat : ''}${n.tekrar !== 'yok' ? ' 🔁' : ''}`))),
+      const ykAlt = (n, g) => { const f = M.gunFarki(bugun(), g); return `${f === 1 ? 'Yarın' : f < 7 ? M.GUNLER[M.haftaGunu(g)] : f + ' gün sonra'}${n.saat ? ' · ⏰ ' + n.saat : ''}${n.tekrar !== 'yok' ? ' · 🔁' : ''}`; };
+      sayfa.append(h('div', { class: 'yaklasan' },
+        h('div', { class: 'yk-ust' }, h('span', { class: 'yk-simge' }, '🔔'), h('b', {}, 'Yaklaşanlar'), h('span', { class: 'karo-rozet' }, String(yak.length))),
+        ...gorunen.map(({ n, d: g }) => { const t = M.tarihOku(g);
+          return h('button', { type: 'button', class: 'yk-satir', onclick: () => notMenu(n, g) },
+            h('span', { class: 'yk-yaprak' }, h('b', {}, String(t.getDate())), h('small', {}, M.AYLAR[t.getMonth()].slice(0, 3))),
+            h('span', { class: 'yk-govde' }, h('b', {}, n.baslik), h('small', {}, ykAlt(n, g))),
+            h('span', { class: 'yk-ok' }, '›')); }),
         yak.length > 4 ? h('button', { type: 'button', class: 'yk-hepsi', onclick: () => { yaklasanAcik = !yaklasanAcik; ciz(); } },
           yaklasanAcik ? 'Daha az göster' : `Hepsini gör (+${yak.length - 4})`) : null));
     }

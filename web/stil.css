@@ -592,3 +592,9 @@ body.hk-acik { overflow: hidden; }
 @keyframes hk-dol { from { width: 0; } to { width: 100%; } }
 .hikaye.durdu .hk-seg.acik i, .hikaye.durdu .hk-y, .hikaye.durdu .hk-blob { animation-play-state: paused; }
 .hk-kapat { position: absolute; top: calc(26px + env(safe-area-inset-top)); right: 14px; z-index: 3; width: 40px; height: 40px; border-radius: 50%; background: rgba(0, 0, 0, .22); color: #fff; font-size: 17px; font-weight: 800; }
+.yaklasan { background: var(--kart); border-radius: 22px; box-shadow: var(--golge); padding: 14px 16px 8px 18px; margin-bottom: 14px; }
+.yk-satir { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(127, 127, 127, .15); cursor: pointer; }
+.yk-satir:last-of-type { border-bottom: 0; }
+.yk-ad { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yk-zaman { flex: none; color: var(--marka); font-weight: 700; font-size: 13.5px; }
+.yk-hepsi { display: block; width: 100%; padding: 8px 0 6px; color: var(--marka); font-weight: 800; font-size: 14px; background: none; border: 0; cursor: pointer; }

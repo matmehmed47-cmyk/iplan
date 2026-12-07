@@ -435,6 +435,18 @@
       default: return d === n.tarih;
     }
   };
+  /** Yarından itibaren yaklaşan hatırlatmalar (her gün tekrar edenler hariç): tek seferlikler tarihinde, haftalık/aylıklar sıradaki gününde. */
+  M.yaklasanlar = (v, bugun) => {
+    const out = [];
+    for (const n of v.notlar) {
+      if (n.tekrar === 'gun') continue;
+      let d = null;
+      if (n.tekrar === 'yok') d = n.tarih > bugun && M.notGunuMu(n, n.tarih) ? n.tarih : null;
+      else for (let i = 1; i <= 62 && !d; i++) { const g = M.gunEkle(bugun, i); if (M.notGunuMu(n, g)) d = g; }
+      if (d && M.notDurum(v, n, d) === 'bekliyor') out.push({ n, d });
+    }
+    return out.sort((a, b) => (a.d + (a.n.saat || '99')) < (b.d + (b.n.saat || '99')) ? -1 : 1);
+  };
   M.gunNotlari = (v, d) => v.notlar.filter((n) => M.notGunuMu(n, d))
     .sort((a, b) => (a.saat || '99') < (b.saat || '99') ? -1 : 1);
   /** Kendi eklediğin işin o günkü durumu: 'yapildi', 'yapilmadi' ya da 'bekliyor'. */

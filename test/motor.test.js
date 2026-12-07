@@ -294,3 +294,12 @@ test('aylık rapor ve yıl özeti', () => {
   assert.equal(M.ayEkle('2026-01', -1), '2025-12');
   assert.deepEqual(M.ayAraligi('2028-02'), ['2028-02-01', '2028-02-29']);
 });
+
+test('yaklaşanlar: ileri tarihliler sıralı, her gün tekrar edenler yok', () => {
+  const v = M.yeniVeri('2026-12-07');
+  const not = (id, tarih, saat, tekrar = 'yok') => v.notlar.push({ id, baslik: id, tarih, saat, tekrar, aciklama: '', istisna: [], hatirlat: true });
+  not('dis', '2026-12-08', '12:45'); not('kuafor', '2027-02-10', '14:00'); not('su', '2026-12-01', '10:00', 'gun');
+  not('bugun', '2026-12-07', '18:00'); not('eski', '2026-12-01', null); not('kira', '2026-11-15', null, 'ay'); not('bitti', '2026-12-09', null);
+  v.notBitti['bitti|2026-12-09'] = true;
+  assert.deepEqual(M.yaklasanlar(v, '2026-12-07').map((x) => `${x.n.id} ${x.d}`), ['dis 2026-12-08', 'kira 2026-12-15', 'kuafor 2027-02-10']);
+});

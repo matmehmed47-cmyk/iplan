@@ -408,6 +408,8 @@
   // =====================================================================
   // ANA SAYFA
   // =====================================================================
+  let yaklasanAcik = false;
+  const ykGun = (g) => { const f = M.gunFarki(bugun(), g); return f === 1 ? 'Yarın' : f < 7 ? M.GUNLER[M.haftaGunu(g)] : `${kisaTarih(g)} ${M.KISA[M.haftaGunu(g)]}`; };
   function anaCiz(kok) {
     const d = bugun();
     const sayfa = h('div', { class: 'sayfa' });
@@ -438,6 +440,17 @@
       kutu.append(h('div', { class: 'bos-mini' }, h('span', {}, '🌙'), h('div', {}, h('b', {}, 'Bugün boş'), h('small', {}, 'Bir şey eklemek için alttaki ＋ düğmesine bas.'))));
     }
     sayfa.append(kutu);
+    // Yaklaşanlar: ileri tarihli hatırlatmalar (randevu, not…), en yakın 4'ü; fazlası "Hepsini gör" ile
+    const yak = M.yaklasanlar(v, d);
+    if (yak.length) {
+      const gorunen = yaklasanAcik ? yak : yak.slice(0, 4);
+      sayfa.append(h('div', { class: 'yaklasan' }, h('div', { class: 'bolum-ad' }, 'YAKLAŞANLAR'),
+        ...gorunen.map(({ n, d: g }) => h('div', { class: 'yk-satir', onclick: () => notMenu(n, g) },
+          h('span', { class: 'yk-ad' }, n.baslik),
+          h('span', { class: 'yk-zaman' }, `${ykGun(g)}${n.saat ? ' · ' + n.saat : ''}${n.tekrar !== 'yok' ? ' 🔁' : ''}`))),
+        yak.length > 4 ? h('button', { type: 'button', class: 'yk-hepsi', onclick: () => { yaklasanAcik = !yaklasanAcik; ciz(); } },
+          yaklasanAcik ? 'Daha az göster' : `Hepsini gör (+${yak.length - 4})`) : null));
+    }
     sayfa.append(h('div', { class: 'verki-bar' },
       h('button', { type: 'button', class: 'vb-yaz', onclick: () => git('verki') }, h('span', { class: 'vb-yuz' }, '🦉'), h('span', {}, 'Verki\'ye sor ya da söyle…')),
       h('button', { type: 'button', class: 'vb-mik', 'aria-label': 'Sesli söyle', onclick: () => { git('verki'); if (K.sesVar) verkiSesle(); } }, '🎤')));

@@ -303,3 +303,14 @@ test('yaklaşanlar: ileri tarihliler sıralı, her gün tekrar edenler yok', () 
   v.notBitti['bitti|2026-12-09'] = true;
   assert.deepEqual(M.yaklasanlar(v, '2026-12-07').map((x) => `${x.n.id} ${x.d}`), ['dis 2026-12-08', 'kira 2026-12-15', 'kuafor 2027-02-10']);
 });
+
+test('tek seferlik hatırlatma günü geçince aktarılmaz, yapılmadıysa silinir', () => {
+  const v = M.yeniVeri('2026-12-01');
+  const not = (id, tarih, tekrar = 'yok') => v.notlar.push({ id, baslik: id, tarih, saat: '12:45', tekrar, aciklama: '', istisna: [], hatirlat: true });
+  not('dis', '2026-12-07'); not('yapilan', '2026-12-07'); not('atlanan', '2026-12-07'); not('haftalik', '2026-12-01', 'hafta'); not('yarin', '2026-12-09');
+  v.notBitti['yapilan|2026-12-07'] = true; v.notBitti['atlanan|2026-12-07'] = 'atla';
+  M.gunDonumu(v, '2026-12-08');
+  assert.deepEqual(v.notlar.map((n) => n.id).sort(), ['haftalik', 'yapilan', 'yarin']);
+  assert.equal(v.notBitti['atlanan|2026-12-07'], undefined);
+  assert.ok(!M.gunNotlari(v, '2026-12-08').some((n) => n.id === 'dis'));
+});

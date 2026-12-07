@@ -192,6 +192,13 @@
     for (const [k, o] of Object.entries(v.ornekler))
       if (o.durum === 'bekliyor' && (o.tarih == null || o.tarih >= bugun) && !M.gorev(v, o.planId, o.gorevId)) delete v.ornekler[k];
   };
+  /** Tek seferlik hatırlatma günü geçince aktarılmaz: yapılmadıysa silinir (yapılanlar raporlar için kalır). */
+  M.eskiNotlariSil = (v, bugun) => {
+    const sil = new Set(v.notlar.filter((n) => n.tekrar === 'yok' && n.tarih < bugun && v.notBitti[`${n.id}|${n.tarih}`] !== true).map((n) => n.id));
+    if (!sil.size) return;
+    v.notlar = v.notlar.filter((n) => !sil.has(n.id));
+    for (const k of Object.keys(v.notBitti)) if (sil.has(k.split('|')[0])) delete v.notBitti[k];
+  };
   M.kalanlar = (v) => Object.values(v.ornekler).filter((o) => o.tarih == null && o.durum === 'bekliyor' && M.gorev(v, o.planId, o.gorevId))
     .sort((a, b) => (a.asil < b.asil ? -1 : 1));
 
@@ -241,6 +248,7 @@
   // ---------- gün dönümü: geçmiş günlerde yapılmayan işler "kalanlar"a düşer ----------
   M.gunDonumu = (v, bugun) => {
     M.sahipsizTemizle(v, bugun);
+    M.eskiNotlariSil(v, bugun);
     const degisti = [];
     let bas = v.sonKontrol ? M.gunEkle(v.sonKontrol, 1) : M.gunEkle(bugun, -1);
     const enEski = M.gunEkle(bugun, -60); // uzun süre açılmasa da geçmiş günler işlenir

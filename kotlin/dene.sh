@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Emülatörde iPlan K: açılıyor mu, ekranlar çöküyor mu? Her ekranın görüntüsünü alır.
+set -u
+P=net.iplan.kotlin
+A=$P/net.iplan.AnaEkran
+mkdir -p ekranlar
+adb install -r kotlin/app/build/outputs/apk/debug/app-debug.apk
+adb shell pm grant $P android.permission.POST_NOTIFICATIONS || true
+adb logcat -c
+cek() { sleep "${2:-4}"; adb exec-out screencap -p > "ekranlar/$1.png"; }
+adb shell am start -W -n $A; cek 1-kurulum 6
+adb shell input tap 540 1900; cek 1b-kurulum-dokunma 2
+for e in ana bugun hafta takvim plan ayarlar verki; do
+  adb shell am start -W -n $A --ez demo true --es ekran $e; cek "2-$e"
+done
+adb shell am start -W -n $A --ez demo true --es ekran hafta --es ac rapor; cek 3-rapor 5
+adb shell am start -W -n $A --ez demo true --es ekran ana --es ac ekle; cek 4-ekle
+adb shell am start -W -n $A --ez demo true --es ekran plan --es ac planform; cek 5-planform
+adb shell am start -W -n $A --ez demo true --es ekran hafta --es ac ozet; cek 6-ozet-1 3
+adb shell input tap 900 1200; cek 6-ozet-2 2
+adb shell input tap 900 1200; cek 6-ozet-3 2
+adb shell cmd uimode night yes; adb shell am start -W -n $A --ez demo true --es ekran ana; cek 7-ana-koyu 5
+adb shell cmd uimode night no
+adb logcat -d > ekranlar/logcat.txt
+if grep -E "FATAL EXCEPTION|AndroidRuntime: (java|kotlin)" ekranlar/logcat.txt; then
+  grep -A30 "FATAL EXCEPTION" ekranlar/logcat.txt | head -60
+  echo "ÇÖKME VAR"; exit 1
+fi
+echo "Çökme yok"

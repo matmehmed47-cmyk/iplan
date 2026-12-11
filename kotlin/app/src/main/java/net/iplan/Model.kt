@@ -124,8 +124,8 @@ val JSON = Json {
 }
 
 fun Veri.kopya(): Veri = JSON.decodeFromString(Veri.serializer(), JSON.encodeToString(Veri.serializer(), this))
-fun Veri.yazi(guzel: Boolean = false): String =
-    if (guzel) Json(JSON) { prettyPrint = true }.encodeToString(Veri.serializer(), this) else JSON.encodeToString(Veri.serializer(), this)
+private val GUZEL = Json(JSON) { prettyPrint = true }
+fun Veri.yazi(guzel: Boolean = false): String = (if (guzel) GUZEL else JSON).encodeToString(Veri.serializer(), this)
 fun veriOku(s: String): Veri? = try {
     val e = JSON.parseToJsonElement(s)
     if (e !is kotlinx.serialization.json.JsonObject || e["ayar"] == null || e["planlar"] !is kotlinx.serialization.json.JsonArray) null

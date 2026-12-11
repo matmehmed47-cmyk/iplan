@@ -352,8 +352,15 @@ class AnaEkran : ComponentActivity() {
     }
 
     private fun ekranAc(i: Intent?) {
-        val e = i?.getStringExtra("ekran") ?: return
-        if (Uyg.v.kurulum) Uyg.ekran = if (e == "planlar") "plan" else e
+        if (BuildConfig.DEBUG && i?.getBooleanExtra("demo", false) == true) { Uyg.demo(); Uyg.hikaye = null; Uyg.kapat() }
+        val e = i?.getStringExtra("ekran")
+        if (e != null && Uyg.v.kurulum) Uyg.git(if (e == "planlar") "plan" else e)
+        if (BuildConfig.DEBUG) when (i?.getStringExtra("ac")) {
+            "rapor" -> ayRaporu(Uyg.bugun().take(7))
+            "ozet" -> hikayeAc(M.yilOzeti(Uyg.v, M.tarihOku(Uyg.bugun()).year, Uyg.bugun()), "yil")
+            "ekle" -> ekleFormu(null, Uyg.bugun())
+            "planform" -> planFormu(M.plan(Uyg.v, "oe"))
+        }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); ekranAc(intent) }
 

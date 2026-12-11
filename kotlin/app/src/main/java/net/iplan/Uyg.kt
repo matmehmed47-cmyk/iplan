@@ -114,6 +114,26 @@ object Uyg {
         kacanSayi = try { Alarmlar.kacanlar(baglam) } catch (_: Exception) { 0 }
     }
 
+    /** Yalnız test sürümünde: ekranlar dolu görünsün diye örnek veri (kaydedilmez). */
+    fun demo() {
+        val b = bugun()
+        val x = M.yeniVeri(b); x.ad = "Mehmetnur"; x.kurulum = true; x.olusturma = M.gunEkle(b, -30)
+        x.planlar.add(M.oePlani(M.gunEkle(b, -30)))
+        for (i in 1..20) { val d = M.gunEkle(b, -i); if (i == 9) continue; for (o in M.gunIsleri(x, d)) M.isaretle(x, o.id, if (i == 4) "kisa" else "yapildi", d) }
+        x.sonKontrol = M.gunEkle(b, -1)
+        val dun = M.gunEkle(b, -1)
+        M.gunIsleri(x, dun).firstOrNull()?.let { M.isaretle(x, it.id, "bekliyor", dun); x.ornekler[it.id]?.tarih = null }
+        x.notlar.add(Not("n1", "Özgür Hoca'yı ara", b, "16:00"))
+        x.notlar.add(Not("n2", "Annemlere uğra", b, null))
+        x.notlar.add(Not("n3", "Su iç 💧", M.gunEkle(b, -10), "10:00", "gun"))
+        x.notlar.add(Not("n4", "Dişçi randevusu", M.gunEkle(b, 3), "15:30"))
+        val ek = M.planEkle(x, Plan(ad = "Kitap okuma", simge = "📚", renk = "#e0559b", baslangic = M.gunEkle(b, -30),
+            gorevler = mutableListOf(Gorev(ad = "20 sayfa kitap", dk = 25, gunler = listOf(0, 1, 2, 3, 4, 5)))), b)
+        for (i in 1..12) { val d = M.gunEkle(b, -i); for (o in M.gunIsleri(x, d)) if (o.planId == ek.id && i != 2) M.isaretle(x, o.id, "yapildi", d) }
+        M.gunIsleri(x, b).find { it.planId == ek.id }?.let { M.isaretle(x, it.id, "yapildi", b) }
+        v = x; kayitKilit = true; yenile()
+    }
+
     fun hitap(): String {
         val ad = v.ad.trim()
         return if (BuildConfig.OE && (ad.isEmpty() || ad.lowercase().contains("mehmetnur"))) "Hocam" else ad

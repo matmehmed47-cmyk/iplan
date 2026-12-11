@@ -4,7 +4,7 @@ import hashlib, json, os, sys
 
 kok = sys.argv[1]
 HARIC_DOSYA = {'surum.json', 'arayuz.json', 'yapi.json', 'kopru.txt'}
-HARIC_KLASOR = {'tasarim', 'kararli'}
+HARIC_KLASOR = {'tasarim', 'kararli', 'sayfa'}  # sayfa: gizlilik politikası gibi düz sayfalar, telefona inmez
 dosyalar = []
 for yer, klasorler, adlar in os.walk(kok):
     klasorler[:] = sorted(k for k in klasorler if k not in HARIC_KLASOR)

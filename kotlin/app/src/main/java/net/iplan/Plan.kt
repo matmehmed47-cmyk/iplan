@@ -321,6 +321,12 @@ fun AyarlarSayfa() {
         Cizgi()
         AyarSatir("📥", "Yedeği geri yükle", "Eski iPlan'dan aldığın yedek dosyasını seç", fn = { Ekran.dosyaSec() }) { Yazi("›", 22.sp, renk = r.soluk) }
     }
+    if (!Verki.sunucu) {
+        KartBaslik("Verki")
+        Kart(ic = PaddingValues(16.dp, 4.dp)) {
+            AyarSatir("🔑", "Gemini anahtarı", if (GeminiAnahtar.var_()) "Bağlı · …${GeminiAnahtar.son4()}" else "Bağlı değil · Verki için gerekli", fn = { anahtarFormu() }) { Yazi("›", 22.sp, renk = r.soluk) }
+        }
+    }
     KartBaslik("Uygulama")
     Kart(ic = PaddingValues(16.dp, 10.dp)) {
         AyarSatir("📱", "iPlan K", "Sürüm ${BuildConfig.VERSION_NAME} · Kotlin${if (BuildConfig.OE) " · Open English" else ""}") {
@@ -328,7 +334,7 @@ fun AyarlarSayfa() {
         }
         Cizgi()
         AyarSatir("💬", "Sorun bildir", "WhatsApp'ta hazır mesaj açılır, kime göndereceğini sen seçersin", fn = { sorunBildir() }) {}
-        Kucuk("Verilerin bu telefonda durur. Yalnız Verki'ye sorduğunda, cevap için planlarının özeti yapay zekâ servisine gider.", Modifier.padding(top = 8.dp, bottom = 6.dp))
+        Kucuk(if (Verki.sunucu) "Verilerin bu telefonda durur. Yalnız Verki'ye sorduğunda, cevap için planlarının özeti yapay zekâ servisine gider." else "Verilerin bu telefonda durur. Yalnız Verki'ye sorduğunda, cevap için planlarının özeti senin anahtarınla Google Gemini'ye gider.", Modifier.padding(top = 8.dp, bottom = 6.dp))
     }
 }
 

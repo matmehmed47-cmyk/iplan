@@ -21,6 +21,14 @@ adb shell input tap 900 1200; cek 6-ozet-2 2
 adb shell input tap 900 1200; cek 6-ozet-3 2
 adb shell cmd uimode night yes; adb shell am start -W -n $A --ez demo true --es ekran ana; cek 7-ana-koyu 5
 adb shell cmd uimode night no
+# Play sürümü (Verki kendi anahtarıyla): ayrı paket olarak kurulur
+if [ -f play-debug.apk ]; then
+  Q=net.iplan.app/net.iplan.AnaEkran
+  adb install -r play-debug.apk
+  adb shell am start -W -n $Q --ez demo true --es ekran verki; cek 8-play-verki
+  adb shell am start -W -n $Q --ez demo true --es ekran ayarlar --es ac anahtar; cek 8-play-anahtar
+  adb shell input swipe 540 1500 540 600; cek 8-play-anahtar-2 2
+fi
 adb logcat -d > ekranlar/logcat.txt
 if grep -E "FATAL EXCEPTION|AndroidRuntime: (java|kotlin)" ekranlar/logcat.txt; then
   grep -A30 "FATAL EXCEPTION" ekranlar/logcat.txt | head -60

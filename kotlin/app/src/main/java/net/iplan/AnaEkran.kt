@@ -368,6 +368,7 @@ class AnaEkran : ComponentActivity() {
             "ozet" -> hikayeAc(M.yilOzeti(Uyg.v, M.tarihOku(Uyg.bugun()).year, Uyg.bugun()), "yil")
             "ekle" -> ekleFormu(null, Uyg.bugun())
             "planform" -> planFormu(M.plan(Uyg.v, "oe"))
+            "anahtar" -> anahtarFormu()
         }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); ekranAc(intent) }

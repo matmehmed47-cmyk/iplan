@@ -337,7 +337,11 @@ object Verki {
     }
 
     // ---------- ağ ----------
-    private fun gonderHttp(govde: JsonObject, zaman: Int): Pair<Int, JsonObject?> {
+    /** Link sürümü Hocam'ın sunucusuna, Play sürümü kullanıcının kendi Gemini anahtarıyla doğrudan Google'a sorar. */
+    val sunucu get() = BuildConfig.VERKI_SUNUCU
+    fun anahtarGerek() = !sunucu && !GeminiAnahtar.var_()
+    private fun gonderHttp(govde: JsonObject, zaman: Int): Pair<Int, JsonObject?> = if (sunucu) sunucuHttp(govde, zaman) else VerkiYerel.sor(govde, zaman)
+    private fun sunucuHttp(govde: JsonObject, zaman: Int): Pair<Int, JsonObject?> {
         val b = URL(ADRES).openConnection() as HttpURLConnection
         try {
             b.requestMethod = "POST"; b.connectTimeout = 10_000; b.readTimeout = zaman; b.doOutput = true
@@ -353,6 +357,7 @@ object Verki {
     fun gonder(metin0: String) {
         val metin = metin0.trim()
         if (metin.isEmpty() || bekliyor) return
+        if (anahtarGerek()) { anahtarFormu(); return }
         if (dinliyor) Ses.durdur()
         sesYokSay = true; duzeltSira++
         val cih = cihaz()
@@ -374,6 +379,9 @@ object Verki {
         if (kod !in 200..299 || cevap.isNullOrEmpty()) {
             val m = when {
                 kod == -1 -> "İnternete bağlanamadım. Bağlantını kontrol edip tekrar dener misin?"
+                kod == VerkiYerel.ANAHTAR_YOK -> "Önce Gemini anahtarını bağlaman gerekiyor. Ayarlar → Verki'den bağlayabilirsin."
+                kod == VerkiYerel.ANAHTAR_GECERSIZ -> "Gemini anahtarın çalışmıyor. Ayarlar → Verki'den yeniden bağlar mısın?"
+                kod == 429 && !sunucu -> "Gemini'nin bugünkü ücretsiz hakkın doldu${if (h.isNotEmpty()) " $h" else ""}. Biraz sonra ya da yarın yine konuşalım 🦉"
                 kod == 429 -> "Bugünlük soru hakkın doldu${if (h.isNotEmpty()) " $h" else ""}. Yarın yine konuşalım 🦉"
                 kod == 503 && (j?.get("hata") as? JsonPrimitive)?.content == "yogun" -> "Verki bugün çok yoğun, senin hakkın bitmedi. Biraz sonra ya da yarın tekrar dener misin? 🦉"
                 kod == 404 -> "Ben henüz tam kurulmadım. Çok yakında buradayım 🦉"
@@ -480,7 +488,13 @@ fun VerkiSayfa() {
             Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).kart(r, 14.dp).clickable { Verki.gonder(o) }.padding(14.dp, 12.dp)) { Yazi(o, 15.sp, K6, r.marka) }
         }
     }
-    if (!v.verkiGizlilik) Serit(r.markaZ, "🔒", "Cevap verebilmem için yazdıkların ve planlarının özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz.", "Anladım") {
+    if (Verki.anahtarGerek()) Kart(Modifier.padding(bottom = 12.dp)) {
+        Yazi("🔑 Verki'yi açmak için bir adım kaldı", 16.sp, K8)
+        Yazi("Verki, Google'ın ücretsiz yapay zekâsı Gemini ile çalışır. Kendi ücretsiz anahtarını bir kez bağlaman yeter; iki dakika sürer.", 14.5.sp, renk = r.soluk, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
+        Dugme("Anahtarı bağla") { anahtarFormu() }
+    }
+    if (!v.verkiGizlilik) Serit(r.markaZ, "🔒", if (Verki.sunucu) "Cevap verebilmem için yazdıkların ve planlarının özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz."
+        else "Cevap verebilmem için yazdıkların ve planlarının özeti senin anahtarınla doğrudan Google Gemini'ye gider. Başka bir yere gitmez.", "Anladım") {
         Uyg.degistir { Uyg.v.verkiGizlilik = true }
     }
     for (m in Verki.mesajlar) {
@@ -493,7 +507,10 @@ fun VerkiSayfa() {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp, end = 30.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(r.markaZ), contentAlignment = Alignment.Center) { Yazi("🦉", 17.sp) }
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.clip(RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)).background(if (m.hata) r.sariZ else r.kart).padding(14.dp, 10.dp)) { Yazi(m.metin, 15.5.sp) }
+            Column {
+                Box(Modifier.clip(RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)).background(if (m.hata) r.sariZ else r.kart).padding(14.dp, 10.dp)) { Yazi(m.metin, 15.5.sp) }
+                if (!m.hata) Yazi("⚑ Bu cevabı bildir", 12.5.sp, K6, r.soluk, Modifier.clickable { cevapBildir(m.metin) }.padding(6.dp, 4.dp))
+            }
         }
         if (m.yapilan.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(start = 40.dp, bottom = 12.dp).alpha(if (m.geriAlindi) .55f else 1f).kart(r, 16.dp).padding(12.dp)) {
             m.yapilan.forEach { (s, y) -> Row(Modifier.padding(vertical = 4.dp)) { Yazi(s, 16.sp); Spacer(Modifier.width(8.dp)); Yazi(y, 14.5.sp, K7, ciz = m.geriAlindi) } }
@@ -527,4 +544,50 @@ fun VerkiCubuk() {
         Box(Modifier.size(48.dp).alpha(if (Verki.bekliyor) .4f else 1f).clip(CircleShape).background(gecis(r.marka, r.marka2)).clickable(enabled = !Verki.bekliyor) { Verki.gonder(Verki.taslak) },
             contentAlignment = Alignment.Center) { Yazi("➤", 20.sp, K8, Color.White) }
     }
+}
+
+/** Uygunsuz ya da yanlış Verki cevabını geliştiriciye bildirme (Google Play'in yapay zekâ kuralı). */
+fun cevapBildir(metin: String) {
+    val govde = "Verki'nin bu cevabı uygunsuz ya da hatalı:\n\n\"${metin.take(800)}\"\n\n(İstersen neden olduğunu yaz)\n— iPlan ${BuildConfig.VERSION_NAME} · ${Uyg.bugun()}"
+    val adres = BuildConfig.BILDIR_EPOSTA
+    if (adres.isNotEmpty()) Ekran.disAc("mailto:$adres?subject=" + android.net.Uri.encode("iPlan · Verki cevabı bildirimi") + "&body=" + android.net.Uri.encode(govde))
+    else Ekran.disAc("https://wa.me/?text=" + android.net.Uri.encode(govde))
+}
+
+/** Play sürümü: kullanıcının kendi Gemini anahtarını bağlama penceresi. */
+fun anahtarFormu() = Uyg.ac {
+    val r = rk
+    var a by remember { mutableStateOf("") }
+    var bekle by remember { mutableStateOf(false) }
+    var hata by remember { mutableStateOf<String?>(null) }
+    val bagli = GeminiAnahtar.var_()
+    SheetBaslik(if (bagli) "Gemini anahtarın" else "Verki'yi aç", if (bagli) "Bağlı · …${GeminiAnahtar.son4()}. Yalnız bu telefonda, şifreli duruyor."
+        else "Verki, Google'ın ücretsiz yapay zekâsı Gemini ile çalışır. Kendi ücretsiz anahtarını bir kez bağlaman yeter.")
+    Rehber("1. Aşağıdaki düğmeyle Google AI Studio'yu aç, Google hesabınla gir.\n2. \"API anahtarı oluştur\" (Create API key) düğmesine bas.\n3. Çıkan anahtarı kopyala, aşağıya yapıştır.\n\nÜcretsizdir. \"Set up billing\" (ödeme) kısmına dokunma; böylece hiçbir zaman ücret çıkmaz.")
+    Spacer(Modifier.height(12.dp))
+    Dugme("🔗 Google AI Studio'yu aç", tur = Tur.SADE) { Ekran.disAc("https://aistudio.google.com/apikey") }
+    Spacer(Modifier.height(14.dp))
+    Girdi(a, "Anahtarı buraya yapıştır", hata = hata != null) { a = it.trim(); hata = null }
+    hata?.let { Yazi(it, 13.5.sp, K6, r.kirmizi, Modifier.padding(top = 6.dp)) }
+    Spacer(Modifier.height(12.dp))
+    Dugme(if (bekle) "Deniyorum…" else "Kaydet", etkin = a.length >= 20 && !bekle) {
+        bekle = true; val deneme = a
+        Thread {
+            val k = VerkiYerel.dene(deneme)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                bekle = false
+                when (k) {
+                    200 -> { GeminiAnahtar.kaydet(deneme); Uyg.kapat(); Uyg.yenile(); Uyg.goster("🦉 Verki hazır") }
+                    VerkiYerel.ANAHTAR_GECERSIZ -> hata = "Bu anahtar çalışmadı. Tamamını kopyaladığından emin ol."
+                    -1 -> hata = "İnternete bağlanamadım, tekrar dener misin?"
+                    else -> hata = "Google şu an cevap vermedi, birazdan tekrar dene."
+                }
+            }
+        }.start()
+    }
+    if (bagli) {
+        Spacer(Modifier.height(10.dp))
+        Dugme("Anahtarı kaldır", tur = Tur.SADE) { GeminiAnahtar.sil(); Uyg.kapat(); Uyg.yenile(); Uyg.goster("Anahtar kaldırıldı") }
+    }
+    Kucuk("Anahtarın yalnız bu telefonda şifreli durur, iPlan'ın ya da başka birinin sunucusuna gitmez. Sorduğun sorular senin anahtarınla doğrudan Google'a gider.", Modifier.padding(top = 12.dp))
 }

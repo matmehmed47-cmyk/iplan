@@ -16,6 +16,10 @@ android {
         versionCode = (System.getenv("SURUM_KODU") ?: "1").toInt()
         versionName = System.getenv("SURUM_ADI") ?: "1"
         buildConfigField("boolean", "OE", System.getenv("OE") ?: "true")
+        // Link sürümü: Verki Hocam'ın sunucusuyla. Play sürümü (VERKI_SUNUCU=false): kullanıcı kendi Gemini anahtarını bağlar.
+        buildConfigField("boolean", "VERKI_SUNUCU", System.getenv("VERKI_SUNUCU") ?: "true")
+        // Verki cevabı bildirimleri bu adrese e-postayla gelir; boşsa WhatsApp'ta hazır mesaj açılır.
+        buildConfigField("String", "BILDIR_EPOSTA", "\"" + (System.getenv("BILDIR_EPOSTA") ?: "") + "\"")
         resValue("string", "uygulama_adi", System.getenv("UYGULAMA_ADI") ?: "iPlan K")
     }
     buildFeatures { compose = true; buildConfig = true }

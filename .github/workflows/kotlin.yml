@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.10.2' }
+        with: { gradle-version: '8.13' }
       - name: Testler
         run: gradle -p kotlin testReleaseUnitTest --no-daemon
       - name: İmza anahtarı
@@ -84,7 +84,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.10.2' }
+        with: { gradle-version: '8.13' }
       - name: Test sürümünü üret
         run: gradle -p kotlin assembleDebug --no-daemon -q
       - name: Play test sürümünü üret

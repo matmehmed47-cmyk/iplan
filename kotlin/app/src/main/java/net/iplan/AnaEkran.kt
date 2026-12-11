@@ -401,7 +401,12 @@ class AnaEkran : ComponentActivity() {
     }
     fun tamAlarmAc() { if (Build.VERSION.SDK_INT >= 31) ayarAc(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) || uygulamaAyarAc() }
     @SuppressLint("BatteryLife")
-    fun pilAc() { ayarAc(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) || ayarAc(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+    // Google Play, "pil iyileştirmesini kapat" iznini (REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) hatırlatma uygulamalarına çoğu zaman vermiyor.
+    // Bu yüzden izin istemeden telefonun pil ayarı listesini açarız; olmazsa uygulamanın bilgi sayfasını.
+    fun pilAc() {
+        if (!ayarAc(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) ayarAc(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        else Uyg.goster("Listede iPlan'ı bul, \"Kısıtlama yok\" ya da \"İyileştirme\" kapalı yap")
+    }
     fun otoBaslatAc(): Boolean {
         val adaylar = listOf(
             "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",

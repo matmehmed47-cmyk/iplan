@@ -7,12 +7,12 @@ plugins {
 
 android {
     namespace = "net.iplan"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         // Deneme sürümü: eski iPlan'ın yanına ayrı uygulama olarak kurulur ("iPlan K"). Asıl iPlan'ın yerine geçmek için "net.iplan" yap.
         applicationId = System.getenv("UYGULAMA_KIMLIK") ?: "net.iplan.kotlin"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("SURUM_KODU") ?: "1").toInt()
         versionName = System.getenv("SURUM_ADI") ?: "1"
         buildConfigField("boolean", "OE", System.getenv("OE") ?: "true")

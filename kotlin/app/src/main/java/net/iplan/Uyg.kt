@@ -119,15 +119,18 @@ object Uyg {
     /** Yalnız test sürümünde: ekranlar dolu görünsün diye örnek veri (kaydedilmez). */
     fun demo() {
         val b = bugun()
-        val x = M.yeniVeri(b); x.ad = "Mehmetnur"; x.kurulum = true; x.olusturma = M.gunEkle(b, -30)
-        x.planlar.add(M.oePlani(M.gunEkle(b, -30)))
+        val x = M.yeniVeri(b); x.ad = if (BuildConfig.OE) "Mehmetnur" else "Deniz"; x.kurulum = true; x.olusturma = M.gunEkle(b, -30)
+        if (BuildConfig.OE) x.planlar.add(M.oePlani(M.gunEkle(b, -30)))
+        else M.planEkle(x, Plan(ad = "Spor", simge = "🏃", renk = "#3d7bf0", baslangic = M.gunEkle(b, -30), gorevler = mutableListOf(
+            Gorev(ad = "Yürüyüş", dk = 30, gunler = listOf(0, 2, 4, 6), saat = "07:30"), Gorev(ad = "Esneme", dk = 10, gunler = listOf(0, 1, 2, 3, 4, 5, 6)),
+            Gorev(ad = "Su iç", dk = 5, gunler = listOf(0, 1, 2, 3, 4, 5, 6)))), b)
         for (i in 1..20) { val d = M.gunEkle(b, -i); if (i == 9) continue; for (o in M.gunIsleri(x, d)) M.isaretle(x, o.id, if (i == 4) "kisa" else "yapildi", d) }
         x.sonKontrol = M.gunEkle(b, -1)
         val dun = M.gunEkle(b, -1)
         M.gunIsleri(x, dun).firstOrNull()?.let { M.isaretle(x, it.id, "bekliyor", dun); x.ornekler[it.id]?.tarih = null }
-        x.notlar.add(Not("n1", "Özgür Hoca'yı ara", b, "16:00"))
+        x.notlar.add(Not("n1", if (BuildConfig.OE) "Özgür Hoca'yı ara" else "Annemi ara", b, "16:00"))
         x.notlar.add(Not("n2", "Annemlere uğra", b, null))
-        x.notlar.add(Not("n3", "Su iç 💧", M.gunEkle(b, -10), "10:00", "gun"))
+        if (BuildConfig.OE) x.notlar.add(Not("n3", "Su iç 💧", M.gunEkle(b, -10), "10:00", "gun"))
         x.notlar.add(Not("n4", "Dişçi randevusu", M.gunEkle(b, 3), "15:30"))
         val ek = M.planEkle(x, Plan(ad = "Kitap okuma", simge = "📚", renk = "#e0559b", baslangic = M.gunEkle(b, -30),
             gorevler = mutableListOf(Gorev(ad = "20 sayfa kitap", dk = 25, gunler = listOf(0, 1, 2, 3, 4, 5)))), b)

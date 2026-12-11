@@ -25,6 +25,14 @@ adb shell cmd uimode night no
 if [ -f play-debug.apk ]; then
   Q=net.iplan.app/net.iplan.AnaEkran
   adb install -r play-debug.apk
+  # Mağaza görüntüleri: bildirim izni ve pil muafiyeti verilir ki uyarı şeritleri görünmesin
+  adb shell pm grant net.iplan.app android.permission.POST_NOTIFICATIONS || true
+  adb shell dumpsys deviceidle whitelist +net.iplan.app || true
+  for e in ana bugun hafta takvim plan; do adb shell am start -W -n $Q --ez demo true --es ekran $e; cek "magaza-$e" 4; done
+  adb shell am start -W -n $Q --ez demo true --es ekran hafta --es ac rapor; cek magaza-rapor 5
+  adb shell am start -W -n $Q --ez demo true --es ekran ana --es ac ekle; cek magaza-ekle 4
+  adb shell am start -W -n $Q --ez demo true --es ekran hafta --es ac ozet; cek magaza-ozet 4
+  adb shell cmd uimode night yes; adb shell am start -W -n $Q --ez demo true --es ekran ana; cek magaza-koyu 5; adb shell cmd uimode night no
   adb shell am start -W -n $Q --ez demo true --es ekran verki; cek 8-play-verki
   adb shell am start -W -n $Q --ez demo true --es ekran ayarlar --es ac anahtar; cek 8-play-anahtar
   adb shell input swipe 540 1500 540 600; cek 8-play-anahtar-2 2

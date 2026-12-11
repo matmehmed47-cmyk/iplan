@@ -38,6 +38,19 @@ jobs:
           cp kotlin/app/build/outputs/apk/release/app-release.apk iplan-k.apk
           cp kotlin/app/build/outputs/bundle/release/app-release.aab iplan-k.aab
           ls -la iplan-k.*
+      - name: Arkadaş sürümü (eski iPlan'ın üstüne kurulur, veriler kalır; Verki Hocam'ın sunucusuyla)
+        env:
+          IMZA_SIFRE: ${{ secrets.ANDROID_KEY_PASS }}
+          IMZA_DOSYA: ${{ runner.temp }}/imza.p12
+          OE: 'false'
+          UYGULAMA_ADI: 'iPlan'
+          UYGULAMA_KIMLIK: 'net.iplan'
+        run: |
+          # Eski iPlan'ın sürüm kodu 10'larda; üstüne kurulabilmesi için 1000'den başlar
+          export SURUM_KODU=$((1000 + ${{ github.run_number }})) SURUM_ADI="2.${{ github.run_number }}"
+          gradle -p kotlin assembleRelease --no-daemon
+          cp kotlin/app/build/outputs/apk/release/app-release.apk iplan-arkadas.apk
+          ls -la iplan-arkadas.apk
       - name: Play Store sürümü (Verki kullanıcının kendi Gemini anahtarıyla)
         env:
           IMZA_SIFRE: ${{ secrets.ANDROID_KEY_PASS }}
@@ -61,7 +74,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release view kotlin >/dev/null 2>&1 || gh release create kotlin --target kotlin --prerelease --latest=false --title "iPlan K (Kotlin deneme)" --notes "iPlan'ın yerli Kotlin sürümü. Eski iPlan'ın yanına ayrı uygulama olarak kurulur."
-          gh release upload kotlin iplan-k.apk iplan-k.aab iplan-play.apk iplan-play.aab --clobber
+          gh release upload kotlin iplan-k.apk iplan-k.aab iplan-arkadas.apk iplan-play.apk iplan-play.aab --clobber
 
   # Emülatörde açıp her ekranın görüntüsünü alır (deneme verisiyle). Çökme olursa kırmızı olur.
   dene:

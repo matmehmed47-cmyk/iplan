@@ -46,7 +46,7 @@ adb shell am force-stop net.iplan; adb shell monkey -p net.iplan -c android.inte
 var "Kotlin deneme notu" 5 "uygulama kapanıp açılınca not duruyor (kayıt çalışıyor)"
 tikla "Verki'ye sor"; sleep 2
 for t in "Anladım"; do k=$(bul "$t" tam) && adb shell input tap $k && sleep 1; done
-SAAT=$(adb shell date -d "@\$(( \$(date +%s) + 180 ))" +%H:%M 2>/dev/null | tr -d '\r')
+SAAT=$(adb shell 'date -d @$(( $(date +%s) + 180 )) +%H:%M' 2>/dev/null | tr -d '' | grep -E '^[0-9]{2}:[0-9]{2}$')
 [ -z "$SAAT" ] && SAAT=$(date -u -d "+3 min" +%H:%M)
 yaz "  cihaz saati: $(adb shell date +%H:%M | tr -d '\r'), hatırlatma: $SAAT"
 tikla "Verki'ye yaz"; adb shell input text "Bugun%ssaat%s${SAAT}%sicin%ssu%sic%sdiye%shatirlatma%skur"; adb shell input keyevent 111; sleep 1

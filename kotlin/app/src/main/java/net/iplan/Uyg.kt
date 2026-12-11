@@ -1,0 +1,121 @@
+package net.iplan
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.util.concurrent.Executors
+
+/** Uygulamanın durumu: veri, açık ekran, alttan açılan pencere, hikâye, kısa mesaj. Ekranlar buradan okur. */
+object Uyg {
+    lateinit var baglam: Context
+    var v: Veri = Veri()
+    /** Her değişiklikte artar; ekranlar bunu okuyarak yeniden çizilir. */
+    var surum by mutableIntStateOf(0)
+    var ekran by mutableStateOf("ana")
+    var tabaka by mutableStateOf<(@Composable () -> Unit)?>(null)
+    var tabakaNo by mutableIntStateOf(0)
+    var hikaye by mutableStateOf<Pair<M.Ozet, String>?>(null)
+    var yudum by mutableStateOf<Yudum?>(null)
+    var kurulumAdim by mutableIntStateOf(0)
+    var haftaKay by mutableIntStateOf(0)
+    var ayKay by mutableIntStateOf(0)
+    var secGun by mutableStateOf<String?>(null)
+    var kacanSayi by mutableIntStateOf(0)
+    var sonBiten by mutableStateOf<String?>(null)
+    var kayitKilit = false
+    private val alarmSirasi = Executors.newSingleThreadExecutor()
+
+    class Yudum(val mesaj: String, val geriAl: (() -> Unit)?, val kimlik: Long = System.nanoTime())
+
+    fun bugun() = M.bugun()
+    fun yenile() { surum++ }
+
+    // ---------- kayıt ----------
+    fun yukle(c: Context): Boolean {
+        baglam = c.applicationContext
+        val asil = File(c.filesDir, "veri.json")
+        val ham = if (asil.exists()) try { asil.readText() } catch (_: Exception) { "!HATA" } else ""
+        var veri = if (ham.isNotEmpty()) veriOku(ham) else null
+        var kurtarildi = false
+        if (veri == null && ham.isNotEmpty()) {
+            veri = try { veriOku(File(c.filesDir, "veri.onceki.json").readText()) } catch (_: Exception) { null }
+            if (veri != null) kurtarildi = true else kayitKilit = true
+        }
+        if (veri == null) {
+            veri = M.yeniVeri(bugun())
+            if (BuildConfig.OE) veri.planlar.add(M.oePlani(bugun()))
+        }
+        if (veri.olusturma.isEmpty()) veri.olusturma = bugun()
+        v = veri
+        M.goceler(v, bugun())
+        return kurtarildi
+    }
+
+    fun kaydet() {
+        if (kayitKilit) return
+        val s = v.yazi()
+        try {
+            val f = baglam.filesDir
+            val asil = File(f, "veri.json")
+            if (asil.exists()) {
+                val eski = try { asil.readText() } catch (_: Exception) { "" }
+                if (veriOku(eski) != null) File(f, "veri.onceki.json").writeText(eski)
+                else if (eski.isNotEmpty()) asil.renameTo(File(f, "veri-bozuk-${System.currentTimeMillis()}.json"))
+            }
+            val gecici = File(f, "veri.json.yeni"); gecici.writeText(s)
+            if (!gecici.renameTo(asil)) { asil.writeText(s); gecici.delete() }
+        } catch (_: Exception) {}
+        alarmlariKur()
+    }
+
+    fun alarmlariKur() {
+        val liste = try { M.alarmlar(v, System.currentTimeMillis()).toString() } catch (_: Exception) { return }
+        val c = baglam
+        alarmSirasi.execute { try { Alarmlar.kur(c, liste) } catch (_: Exception) {} }
+    }
+
+    // ---------- değişiklik ----------
+    /** Her değişiklik buradan geçer: kaydedilir, ekran yenilenir, 5 saniye geri alınabilir. */
+    fun degistir(mesaj: String? = null, geriAlinir: Boolean = true, fn: () -> Unit) {
+        val once = v.yazi()
+        fn()
+        kaydet(); yenile()
+        if (mesaj != null) goster(mesaj, if (geriAlinir) ({ geriDon(once) }) else null)
+    }
+    fun geriDon(once: String) {
+        veriOku(once)?.let { v = it }
+        kaydet(); yenile(); goster("Geri alındı")
+    }
+    fun goster(mesaj: String, geriAl: (() -> Unit)? = null) { yudum = Yudum(mesaj, geriAl) }
+
+    // ---------- gezinme ----------
+    fun git(e: String) {
+        ekran = e
+        if (e == "hafta") haftaKay = 0
+        if (e == "takvim") { ayKay = 0; secGun = bugun() }
+        tabaka = null
+    }
+    fun ac(icerik: @Composable () -> Unit) { tabakaNo++; tabaka = icerik }
+    fun kapat() { tabaka = null }
+
+    /** Açılışta ve öne gelince: bildirimden basılanlar, gün dönümü, hatırlatmalar. */
+    fun tazele() {
+        val olaylar = try { Alarmlar.olaylariAl(baglam) } catch (_: Exception) { "[]" }
+        if (olaylar != "[]") { M.olaylariUygula(v, olaylar); yudum = null }
+        M.gunDonumu(v, bugun())
+        val bir = v.sonBirakilan
+        if (bir > 0) v.sonBirakilan = 0
+        kaydet(); yenile()
+        if (bir > 0) goster("$bir eski iş 14 günü geçtiği için listeden kaldırıldı")
+        kacanSayi = try { Alarmlar.kacanlar(baglam) } catch (_: Exception) { 0 }
+    }
+
+    fun hitap(): String {
+        val ad = v.ad.trim()
+        return if (BuildConfig.OE && (ad.isEmpty() || ad.lowercase().contains("mehmetnur"))) "Hocam" else ad
+    }
+}

@@ -1,0 +1,47 @@
+# iPlan'ın Kotlin (yerli Android) sürümü. Yalnız "kotlin" dalında çalışır; asıl iPlan'a ve arkadaşların indirme linkine dokunmaz.
+#   iplan-k.apk  → telefona kurulacak deneme sürümü ("iPlan K" adıyla, eski iPlan'ın yanına kurulur)
+#   iplan-k.aab  → Play Store için paket
+name: Kotlin APK
+
+on:
+  push:
+    branches: [kotlin]
+    paths: ['kotlin/**', '.github/workflows/kotlin.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: { group: kotlin, cancel-in-progress: true }
+
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+      - name: Testler
+        run: gradle -p kotlin testReleaseUnitTest --no-daemon
+      - name: İmza anahtarı
+        run: echo "${{ secrets.ANDROID_KEYSTORE }}" | base64 -d > "${{ runner.temp }}/imza.p12"
+      - name: APK ve AAB üret
+        env:
+          IMZA_SIFRE: ${{ secrets.ANDROID_KEY_PASS }}
+          IMZA_DOSYA: ${{ runner.temp }}/imza.p12
+          SURUM_KODU: ${{ github.run_number }}
+          SURUM_ADI: 'K.${{ github.run_number }}'
+        run: |
+          gradle -p kotlin assembleRelease bundleRelease --no-daemon
+          cp kotlin/app/build/outputs/apk/release/app-release.apk iplan-k.apk
+          cp kotlin/app/build/outputs/bundle/release/app-release.aab iplan-k.aab
+          ls -la iplan-k.*
+      - uses: actions/upload-artifact@v4
+        with: { name: iplan-k, path: 'iplan-k.*' }
+      - name: Deneme indirme linkine koy (ön sürüm, asıl linke dokunmaz)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view kotlin >/dev/null 2>&1 || gh release create kotlin --target kotlin --prerelease --latest=false --title "iPlan K (Kotlin deneme)" --notes "iPlan'ın yerli Kotlin sürümü. Eski iPlan'ın yanına ayrı uygulama olarak kurulur."
+          gh release upload kotlin iplan-k.apk iplan-k.aab --clobber

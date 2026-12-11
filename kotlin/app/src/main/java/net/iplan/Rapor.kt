@@ -274,14 +274,14 @@ fun Hikaye(r: M.Ozet, tur: String) {
     val L = remember(r, tur) { slaytlar(r, tur) }
     var i by remember { mutableIntStateOf(0) }
     var durdu by remember { mutableStateOf(false) }
-    val ilerleme = remember { Animatable(0f) }
+    var ilerleme by remember { mutableFloatStateOf(0f) }
     DisposableEffect(Unit) { HikayeDurum.git = { i = it }; onDispose { HikayeDurum.git = null } }
     var sonI by remember { mutableIntStateOf(-1) }
+    // Her slayt 6 sn. Animasyon ayarından bağımsız olsun diye zamanla ilerler (telefonda "animasyonları kapat" açık olabilir).
     LaunchedEffect(i, durdu) {
-        if (i != sonI) { ilerleme.snapTo(0f); sonI = i }
+        if (i != sonI) { ilerleme = 0f; sonI = i }
         if (durdu) return@LaunchedEffect
-        val kalan = ((1f - ilerleme.value) * 6000).toInt().coerceAtLeast(1)
-        ilerleme.animateTo(1f, tween(kalan, easing = LinearEasing))
+        while (ilerleme < 1f) { kotlinx.coroutines.delay(50); ilerleme = minOf(1f, ilerleme + 50f / 6000f) }
         if (i < L.size - 1) i++
     }
     val s = L[i]
@@ -305,7 +305,7 @@ fun Hikaye(r: M.Ozet, tur: String) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp, 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             L.indices.forEach { k ->
                 Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x4DFFFFFF))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(if (k < i) 1f else if (k == i) ilerleme.value else 0f).background(Color.White))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(if (k < i) 1f else if (k == i) ilerleme else 0f).background(Color.White))
                 }
             }
         }

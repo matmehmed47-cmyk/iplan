@@ -264,7 +264,7 @@ fun Uygulama() {
     val icerik = Uyg.tabaka
     if (icerik != null) {
         val durum = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(onDismissRequest = { Uyg.kapat() }, sheetState = durum, containerColor = r.kart, contentColor = r.yazi,
+        ModalBottomSheet(onDismissRequest = { Uyg.kapat() }, modifier = Modifier.statusBarsPadding(), sheetState = durum, containerColor = r.kart, contentColor = r.yazi,
             dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 14.dp).size(42.dp, 5.dp).clip(RoundedCornerShape(99.dp)).background(r.cizgi)) }) {
             key(Uyg.tabakaNo) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 26.dp).imePadding()) { icerik() }
@@ -494,5 +494,5 @@ class AnaEkran : ComponentActivity() {
         Verki.sesBitti(hata?.ifEmpty { null })
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig) }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); enableEdgeToEdge() }
 }

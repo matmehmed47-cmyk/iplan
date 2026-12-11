@@ -27,6 +27,8 @@ object Uyg {
     var kacanSayi by mutableIntStateOf(0)
     var sonBiten by mutableStateOf<String?>(null)
     var kayitKilit = false
+    /** Yalnız test sürümü: örnek veri kaydedilmez. */
+    var demoModu = false
     private val alarmSirasi = Executors.newSingleThreadExecutor()
 
     class Yudum(val mesaj: String, val geriAl: (() -> Unit)?, val kimlik: Long = System.nanoTime())
@@ -56,7 +58,7 @@ object Uyg {
     }
 
     fun kaydet() {
-        if (kayitKilit) return
+        if (kayitKilit || demoModu) return
         val s = v.yazi()
         try {
             val f = baglam.filesDir
@@ -131,7 +133,7 @@ object Uyg {
             gorevler = mutableListOf(Gorev(ad = "20 sayfa kitap", dk = 25, gunler = listOf(0, 1, 2, 3, 4, 5)))), b)
         for (i in 1..12) { val d = M.gunEkle(b, -i); for (o in M.gunIsleri(x, d)) if (o.planId == ek.id && i != 2) M.isaretle(x, o.id, "yapildi", d) }
         M.gunIsleri(x, b).find { it.planId == ek.id }?.let { M.isaretle(x, it.id, "yapildi", b) }
-        v = x; kayitKilit = true; yenile()
+        v = x; demoModu = true; yenile()
     }
 
     fun hitap(): String {

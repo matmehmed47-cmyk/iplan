@@ -120,6 +120,7 @@
   let acikTabaka = null;
   function tabaka(icerik) {
     tabakaKapat(true);
+    document.getElementById('yudum').classList.remove('acik'); // eski bildirim yeni pencerenin seçeneklerini örtmesin
     const perde = h('div', { class: 'perde', onclick: () => tabakaKapat() });
     const t = h('div', { class: 'tabaka', role: 'dialog' }, h('div', { class: 'ic' }, h('div', { class: 'tutamak' }), icerik));
     document.body.append(perde, t);
@@ -474,7 +475,7 @@
     const karo = (sinif, simge, rozet, ad, alt, fn) => h('button', { class: `karo ${sinif}`, type: 'button', onclick: fn },
       h('div', { class: 'karo-ust' }, h('span', { class: 'karo-simge' }, simge), rozet ? h('span', { class: 'karo-rozet' }, rozet) : null),
       h('div', {}, h('b', {}, ad), h('small', {}, alt)));
-    sayfa.append(ozetSeridi());
+    const ozet = ozetSeridi(); if (ozet) sayfa.append(ozet);
     sayfa.append(h('div', { class: 'karolar' },
       karo('k-bugun', '☀️', liste.length ? `${biten} / ${liste.length}` : null, 'Bugün', kal.length ? `Yapacaklarım · +${kal.length} kalan` : 'Yapacaklarım', () => git('bugun')),
       karo('k-plan', p ? p.simge : '✍️', p ? `🔥 ${M.seri(v, d)}` : null, 'Planım',
@@ -1127,7 +1128,7 @@
           cip(sureSecim === 'yok', 'Süresiz', () => { sureSecim = 'yok'; taslak.bitis = null; }),
           ...[30, 60, 90].map((n) => cip(sureSecim === 'tarih' && taslak.bitis === gunSay(n), `${n} gün`, () => { sureSecim = 'tarih'; taslak.bitis = gunSay(n); })),
           cip(sureSecim === 'tarih' && ![30, 60, 90].some((n) => taslak.bitis === gunSay(n)), '📅 Tarih seç', () => { sureSecim = 'tarih'; taslak.bitis = taslak.bitis || gunSay(30); setTimeout(() => { try { tarihGirdi.showPicker(); } catch (e) { tarihGirdi.focus(); } }, 60); })),
-        sureSecim === 'tarih' ? h('div', { style: { marginTop: '8px' } }, tarihGirdi) : null,
+        ...(sureSecim === 'tarih' ? [h('div', { style: { marginTop: '8px' } }, tarihGirdi)] : []),
         h('p', { class: 'soluk kucuk', style: { margin: '6px 2px 0' } }, taslak.bitis ? `${kisaTarih(taslak.bitis)} günü biter (${M.gunFarki(bas, taslak.bitis) + 1} gün). Planım'da ilerlemeni görürsün.` : 'Sen durdurana kadar devam eder.'));
     };
     yenile();
@@ -1752,7 +1753,7 @@
     }
     if (okunamadi) kayitKilit = true;
     const tema = params.get('tema'); if (tema) document.documentElement.dataset.tema = tema;
-    if (params.has('demo')) demoVeri();
+    if (params.has('demo')) { demoVeri(); kayitKilit = true; } // önizleme verisi gerçek kaydın üstüne yazılmasın
     for (const g of [M.oeBol, M.uniteGunEkle, M.unitePazar]) { try { g(v, bugun()); } catch (e) { console.error(e); } }
     sohbetiTemizle(); // her açılışta Verki temiz başlar
     try { kacanSayi = K.kacanlar ? K.kacanlar() : 0; } catch (e) { kacanSayi = 0; }

@@ -319,8 +319,14 @@ class AnaEkran : ComponentActivity() {
     private var arkaZaman = 0L
     private val dosyaSecici = registerForActivityResult(ActivityResultContracts.GetContent()) { u ->
         if (u == null) return@registerForActivityResult
-        val s = try { contentResolver.openInputStream(u)?.bufferedReader()?.use { it.readText() } } catch (_: Exception) { null }
-        if (s == null) Uyg.goster("Dosya açılamadı") else yedekGeldi(s)
+        // Yedek en çok 5 MB olabilir; daha büyüğü yedek değildir, belleği doldurup çökertmesin.
+        val sinir = 5 * 1024 * 1024
+        val b = try { contentResolver.openInputStream(u)?.use { it.readNBytesUyumlu(sinir + 1) } } catch (_: Exception) { null }
+        when {
+            b == null -> Uyg.goster("Dosya açılamadı")
+            b.size > sinir -> Uyg.goster("Bu dosya çok büyük, iPlan yedeği olamaz")
+            else -> yedekGeldi(String(b, Charsets.UTF_8))
+        }
     }
     private val izinIste = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Izin.surum++ }
     private val mikIzin = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) sesBasla() else Verki.sesBitti("izin") }
@@ -332,6 +338,8 @@ class AnaEkran : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Önceki "Yedek al" paylaşımından kalan kopyayı sil (paylaşım çoktan bitti).
+        try { File(cacheDir, "paylas").deleteRecursively() } catch (_: Exception) {}
         Ekran.etkin = this
         Bildirim.kanallar(this)
         val kurtarildi = Uyg.yukle(this)
@@ -495,4 +503,16 @@ class AnaEkran : ComponentActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); enableEdgeToEdge() }
+}
+
+/** En çok n bayt okur (Android 8'de readNBytes yok). */
+private fun java.io.InputStream.readNBytesUyumlu(n: Int): ByteArray {
+    val cikti = java.io.ByteArrayOutputStream()
+    val tampon = ByteArray(64 * 1024)
+    while (cikti.size() < n) {
+        val k = read(tampon, 0, minOf(tampon.size, n - cikti.size()))
+        if (k < 0) break
+        cikti.write(tampon, 0, k)
+    }
+    return cikti.toByteArray()
 }

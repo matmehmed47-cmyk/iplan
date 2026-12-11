@@ -53,3 +53,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     testImplementation("junit:junit:4.13.2")
 }
+
+// GitHub'da imza anahtarı bulunamazsa sessizce deneme imzasıyla APK çıkmasın: derleme dursun.
+if (System.getenv("GITHUB_ACTIONS") == "true" && System.getenv("IMZA_SIFRE") == null) {
+    tasks.configureEach {
+        if (name == "assembleRelease" || name == "bundleRelease") doFirst { throw GradleException("İmza anahtarı yok: yayın sürümü deneme imzasıyla çıkmasın diye durdum.") }
+    }
+}

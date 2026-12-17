@@ -219,11 +219,15 @@ varK "Tamamlandı" "bildirimdeki 'Yaptım' defterdeki notu bitirdi"
 yaz "=== 24. Paylaşma ==="
 adb shell am start -W -n $Q --es ac notAc --es baslik "Sayfa 75" >/dev/null; sleep 2
 varK "Sayfa 75-76 ödevi" "paylaşılacak not açıldı"
-tikla "Diğer" tam; tikla "Paylaş" tam; sleep 3; cek p1-paylas 0
+tikla "Diğer" tam; tikla "Paylaş" tam; sleep 1.5; cek p0-ne-paylasilsin 0
+varK "Ne paylaşılsın?" "fotoğraflı notta önce 'Ne paylaşılsın?' diye soruyor"
+tikla "Yazı ve 29 fotoğraf"; sleep 3; cek p1-paylas 0
 if bul "Notu nereye göndereyim?" >/dev/null || bul "Share" >/dev/null; then yaz "✅ paylaş penceresi açıldı (WhatsApp vb. seçilebilir)"; else yaz "❌ paylaş penceresi açılmadı"; fi
 adb shell input keyevent 4; sleep 1.5
 
 yaz "=== 25. Sesle yazma ==="
+adb shell am start -W -n $Q --es ac notAc --es baslik "Kitap" >/dev/null; sleep 2
+varK "Kitap özeti" "fotoğrafsız not açıldı (Kitap özeti)"
 varK "Sesle yaz" "not sayfasında 'Sesle yaz' düğmesi"
 adb shell am start -W -n $Q --es ac sesDene >/dev/null; sleep 3; cek p2-sesle-yazildi 1
 varK "Öğretmen 80. sayfayı da ödev verdi" "söylenen söz notun sonuna eklendi (büyük harfle)"

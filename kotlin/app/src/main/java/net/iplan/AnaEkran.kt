@@ -460,6 +460,8 @@ class AnaEkran : ComponentActivity() {
             "anahtar" -> anahtarFormu()
             "ornekFoto" -> ornekFoto(i.getIntExtra("adet", 1))
             "yedekDene" -> yedekDene()
+            // Yalnız deneme: başlığı verilen notu doğrudan açar (testin yanlış nota düşmemesi için)
+            "notAc" -> Uyg.v.defterNotlar.find { it.silindi == null && it.baslik.startsWith(i.getStringExtra("baslik") ?: "\u0000") }?.let { Defter.goruntu = null; Uyg.kapat(); Defter.notAc(it.id) }
             // Yalnız deneme: ses tanıyıcıdan sözler gelmiş gibi açık nota yazdırır (gerçek yol: sesYaz/sesSon)
             "sesDene" -> if (DefterSes.acik || Defter.notId != null) {
                 if (!DefterSes.acik) DefterSes.denemeBaslat()

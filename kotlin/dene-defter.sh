@@ -178,9 +178,11 @@ tikla "Fotoğraf 1"; tikla "🗑️" tam; cek f8-foto-sil 1
 varK "Fotoğraf silinsin mi?" "silmeden önce soruyor"
 tikla "Evet, sil"; varK "1 / 29" "fotoğraf silindi, 29 kaldı"
 cek f8b-silindi 0
+adb shell input keyevent 4; sleep 1.5
 
 yaz "=== 20. Hatırlatma kurma ==="
-ac --es ekran defter; tikla "Matematik"; tikla "Sayfa 75-76 ödevi"; sleep 1
+adb shell am start -W -n $Q --es ac notAc --es baslik "Sayfa 75" >/dev/null; sleep 2
+varK "Sayfa 75-76 ödevi" "doğru not açıldı (Sayfa 75-76 ödevi)"
 tikla "Hatırlat" tam; cek h1-hatirlat-formu 1
 varK "Kaçta?" "hatırlatma formu açıldı"
 tikla "Yarın" tam; tikla "Hatırlatmayı kur"; cek h2-kuruldu 0
@@ -215,7 +217,8 @@ adb shell am start -W -n $Q --es ekran defterNot >/dev/null; sleep 3; cek h6-yap
 varK "Tamamlandı" "bildirimdeki 'Yaptım' defterdeki notu bitirdi"
 
 yaz "=== 24. Paylaşma ==="
-ac --es ekran defter; tikla "Matematik"; tikla "Sayfa 75-76 ödevi"; sleep 1
+adb shell am start -W -n $Q --es ac notAc --es baslik "Sayfa 75" >/dev/null; sleep 2
+varK "Sayfa 75-76 ödevi" "paylaşılacak not açıldı"
 tikla "Diğer" tam; tikla "Paylaş" tam; sleep 3; cek p1-paylas 0
 if bul "Notu nereye göndereyim?" >/dev/null || bul "Share" >/dev/null; then yaz "✅ paylaş penceresi açıldı (WhatsApp vb. seçilebilir)"; else yaz "❌ paylaş penceresi açılmadı"; fi
 adb shell input keyevent 4; sleep 1.5

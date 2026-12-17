@@ -22,10 +22,11 @@ varK "Aktarma" "kartta 'Aktarma' düğmesi var"
 varK "Gün seç" "kartta 'Gün seç' düğmesi var"
 
 yaz "=== 2. Aktarma + Geri al ==="
-tikla "Aktarma"; cek k2-aktarma 1
-varK "aktarmadım" "Aktarma'ya basınca iş listeden çıktı, 'Geri al' çıktı"
-if bul "Aktarma" >/dev/null; then yaz "❌ kart hâlâ duruyor"; else yaz "✅ kart kalktı"; fi
-tikla "Geri al"; sleep 1
+tikla "Aktarma"; cek k2-aktarma 0
+dok
+if python3 kotlin/ui.py ekranlar/u.xml "aktarmadım" >/dev/null; then yaz "✅ Aktarma'ya basınca 'Tamam, bu sefer aktarmadım' ve Geri al çıktı"; else yaz "❌ Aktarma sonrası mesaj görünmedi"; fi
+if python3 kotlin/ui.py ekranlar/u.xml "kalmıştı" >/dev/null; then yaz "❌ kart hâlâ duruyor"; else yaz "✅ kart kalktı"; fi
+k=$(python3 kotlin/ui.py ekranlar/u.xml "Geri al" tam son) && adb shell input tap $k; sleep 2; cek k2b-geri-al 0
 varK "Bugüne al" "Geri al ile kart geri geldi"
 
 yaz "=== 3. Gün seç ==="
@@ -57,9 +58,10 @@ varK "Hangi güne?" "bildirimdeki 'Gün seç' uygulamayı gün listesiyle açtı
 ac --es ekran ana --es ac sabah
 adb shell input keyevent 3; sleep 1
 adb shell cmd statusbar expand-notifications; sleep 3
-tikla "Aktarma ✕"; sleep 2; cek k8-bildirimden-aktarma 1
-varK "aktarmadım" "bildirimdeki 'Aktarma' çalıştı (teşekkür mesajı)"
+tikla "Aktarma ✕"; cek k8-bildirimden-aktarma 0
 adb shell cmd statusbar collapse
+adb shell am start -W -n $Q --es ekran bugun >/dev/null; sleep 3; cek k8b-aktarma-sonrasi 0
+if bul "kalmıştı" >/dev/null; then yaz "❌ bildirimdeki 'Aktarma' sonrası kart hâlâ duruyor"; else yaz "✅ bildirimdeki 'Aktarma' işi listeden çıkardı (uygulama açılmadan)"; fi
 
 yaz "=== 6. Ayarlar ==="
 ac --es ekran ayarlar

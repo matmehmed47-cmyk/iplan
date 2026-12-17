@@ -67,11 +67,11 @@ varK "Sabitlenenler" "listede 'Sabitlenenler' bölümü"
 varK "☑ 1/1" "listede madde sayısı (☑ 1/1)"
 
 yaz "=== 6. Geri tuşu ==="
-tikla "Deney" tam; sleep 1; adb shell input keyevent 4; sleep 1; adb shell input keyevent 4; sleep 1.5
+tikla "Deney" tam; sleep 1.5; adb shell input keyevent 4; sleep 1.5
 varK "Sabitlenenler" "telefonun geri tuşu nottan listeye döndü"
 
 yaz "=== 7. Not silme ve Silinenler ==="
-tikla "Deney" tam; sleep 1; adb shell input keyevent 4; sleep 1
+tikla "Deney" tam; sleep 1.5
 tikla "Diğer" tam; cek d6-not-menusu 1
 tikla "Notu sil"; cek d6b-silindi 0
 varK "Bu kategori boş" "not silindi, kategori boş kaldı"
@@ -83,12 +83,12 @@ tikla "Geri getir"; varK "Not geri geldi" "'Geri getir' notu geri getirdi"
 cek d7c-geri-geldi 0
 
 yaz "=== 8. Kategori silinince notlar Genel'e ==="
-geri; tikla "Fen" tam; sleep 1
+geri; tikla "Fen"; sleep 1
 tikla "⋯" tam; tikla "Kategoriyi sil"; cek d8-kategori-sil 1
 varK "Genel kategorisine taşınır" "silmeden önce soruyor"
 tikla "Evet, kategoriyi sil"; cek d8b-silindi 0
 varK "notları Genel'de" "Fen silindi, notu Genel'e geçti"
-tikla "Genel" tam; sleep 1; cek d8c-genel 1
+tikla "Genel"; sleep 1; cek d8c-genel 1
 varK "Deney" "not Genel kategorisinde"
 
 yaz "=== 9. Boş not saklanmaz ==="
@@ -104,5 +104,5 @@ yokK "Kitap özeti" "ilgisiz not aramada çıkmadı"
 
 yaz "=== 11. Uzun not sayfası ==="
 ac --es ekran defter
-tikla "Matematik" tam; tikla "Kesirler konu özeti"; cek d10-uzun-not 1
+tikla "Matematik"; tikla "Kesirler konu özeti"; cek d10-uzun-not 1
 varK "Kural 6" "uzun yazının tamamı sayfada"

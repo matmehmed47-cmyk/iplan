@@ -109,6 +109,7 @@ object Uyg {
         val olaylar = try { Alarmlar.olaylariAl(baglam) } catch (_: Exception) { "[]" }
         if (olaylar != "[]") { M.olaylariUygula(v, olaylar); yudum = null }
         M.gunDonumu(v, bugun())
+        if (!demoModu) try { DefterDosya.sil(D.temizle(v, System.currentTimeMillis())) } catch (_: Exception) {}
         val bir = v.sonBirakilan
         if (bir > 0) v.sonBirakilan = 0
         kaydet(); yenile()
@@ -136,6 +137,17 @@ object Uyg {
             gorevler = mutableListOf(Gorev(ad = "20 sayfa kitap", dk = 25, gunler = listOf(0, 1, 2, 3, 4, 5)))), b)
         for (i in 1..12) { val d = M.gunEkle(b, -i); for (o in M.gunIsleri(x, d)) if (o.planId == ek.id && i != 2) M.isaretle(x, o.id, "yapildi", d) }
         M.gunIsleri(x, b).find { it.planId == ek.id }?.let { M.isaretle(x, it.id, "yapildi", b) }
+        // Defter örnekleri
+        val t = System.currentTimeMillis()
+        val mat = D.kategoriEkle(x, "Matematik", "📐", "#3b6cf6")!!
+        val tr = D.kategoriEkle(x, "Türkçe", "📖", "#e0559b")!!
+        D.kategoriEkle(x, "Alışveriş", "🛒", "#1c9a5e")
+        val o = D.notEkle(x, mat.id, t - 3_600_000, "Sayfa 75-76 ödevi", "Perşembeye kadar 75 ve 76. sayfadaki soruları çöz.\nKesirlerde toplama ve çıkarma.")
+        D.maddeEkle(x, o.id, "Sayfa 75: 1-10 arası", t); D.maddeEkle(x, o.id, "Sayfa 76: problemler", t)
+        D.maddeIsaretle(x, o.id, o.maddeler[0].id, t - 3_600_000)
+        val k = D.notEkle(x, mat.id, t - 86_400_000, "Kesirler konu özeti", (1..6).joinToString("\n\n") { "Kural $it: Paydaları eşit kesirler toplanırken paylar toplanır, payda aynı kalır. Paydalar farklıysa önce paydalar eşitlenir." })
+        D.sabitle(x, k.id)
+        D.notEkle(x, tr.id, t - 2 * 86_400_000, "Kitap özeti", "Okuduğum kitabın ana fikri ve karakterleri.")
         v = x; demoModu = true; yenile()
     }
 

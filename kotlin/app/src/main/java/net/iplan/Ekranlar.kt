@@ -118,6 +118,7 @@ fun AnaSayfa() {
                 if (eveAcik) Uyg.goster("${eveSaat}'de hatırlatacağım") else eveGeldim()
             }
         }
+        DefterKarti()
     }
 }
 

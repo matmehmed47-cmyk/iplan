@@ -237,12 +237,14 @@ fun Uygulama() {
         when {
             Uyg.hikaye != null -> Uyg.hikaye = null
             Uyg.tabaka != null -> Uyg.kapat()
-            else -> Uyg.git("ana")
+            else -> if (!Defter.geri()) Uyg.git("ana")
         }
     }
     Box(Modifier.fillMaxSize().background(r.zemin)) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(kaydir).statusBarsPadding().padding(horizontal = 16.dp).padding(bottom = if (v.kurulum && ekran != "verki") 110.dp else 20.dp)) {
+            val notSayfa = v.kurulum && ekran == "defterNot"
+            if (notSayfa) DefterNotSayfa(Modifier.weight(1f))
+            else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(kaydir).statusBarsPadding().padding(horizontal = 16.dp).padding(bottom = if (v.kurulum && ekran != "verki") 110.dp else 20.dp)) {
                 if (!v.kurulum) Kurulum()
                 else when (ekran) {
                     "bugun" -> BugunSayfa()
@@ -251,13 +253,17 @@ fun Uygulama() {
                     "plan" -> PlanSayfa()
                     "ayarlar" -> AyarlarSayfa()
                     "verki" -> VerkiSayfa()
+                    "defter" -> DefterSayfa()
+                    "defterKat" -> DefterKatSayfa()
+                    "defterSil" -> DefterSilSayfa()
                     else -> AnaSayfa()
                 }
             }
             if (v.kurulum && ekran == "verki") Box(Modifier.navigationBarsPadding().imePadding()) { VerkiCubuk() }
         }
-        if (v.kurulum && ekran != "verki") AltMenu(Modifier.align(Alignment.BottomCenter))
-        Yudum(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (v.kurulum && ekran != "verki") 100.dp else 80.dp))
+        val altMenu = v.kurulum && ekran != "verki" && ekran != "defterNot"
+        if (altMenu) AltMenu(Modifier.align(Alignment.BottomCenter))
+        Yudum(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (altMenu) 100.dp else 80.dp))
         val h = Uyg.hikaye
         AnimatedVisibility(h != null, enter = fadeIn(), exit = fadeOut()) { if (h != null) Hikaye(h.first, h.second) }
     }
@@ -387,6 +393,7 @@ class AnaEkran : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         Ekran.onde = false; arkaZaman = System.currentTimeMillis()
+        Defter.kaydetBekleyen()
         if (Verki.dinliyor) sesDurdur()
     }
     override fun onDestroy() { if (Ekran.etkin === this) Ekran.etkin = null; dinleyici?.destroy(); super.onDestroy() }

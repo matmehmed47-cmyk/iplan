@@ -1,0 +1,442 @@
+package net.iplan
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/** Defter ekranlarının gezinme ve kayıt durumu. */
+object Defter {
+    var kat by mutableStateOf(D.GENEL)
+    var notId by mutableStateOf<String?>(null)
+    var donus = "defter"
+    var arama by mutableStateOf("")
+    /** Yazı belleğe işlendi, diske yazılması bekleniyor (yazarken her harfte değil, durunca kaydedilir). */
+    var bekleyen = false
+    var degisim by mutableIntStateOf(0)
+
+    fun simdi() = System.currentTimeMillis()
+    fun degisti() { bekleyen = true; degisim++ }
+    fun kaydetBekleyen() { if (bekleyen) { bekleyen = false; Uyg.kaydet() } }
+    fun ac() { arama = ""; Uyg.git("defter") }
+    fun katAc(id: String) { kat = id; Uyg.git("defterKat") }
+    fun notAc(id: String) {
+        if (Uyg.ekran != "defterNot") donus = Uyg.ekran
+        notId = id; Uyg.git("defterNot")
+    }
+    fun yeniNot(kategori: String) {
+        var id = ""
+        Uyg.degistir { id = D.notEkle(Uyg.v, kategori, simdi()).id }
+        notAc(id)
+    }
+    /** Geri tuşu: defterin içinde bir üst sayfaya döner. Defterin dışındaysa false. */
+    fun geri(): Boolean = when (Uyg.ekran) {
+        "defterNot" -> { Uyg.git(if (donus == "defterNot") "defter" else donus); true }
+        "defterKat", "defterSil" -> { Uyg.git("defter"); true }
+        else -> false
+    }
+}
+
+fun zamanYaz(ms: Long): String {
+    if (ms <= 0) return ""
+    val g = M.tarihMs(ms); val b = Uyg.bugun()
+    return when (g) { b -> "bugün ${M.saatStr(ms)}"; M.gunEkle(b, -1) -> "dün ${M.saatStr(ms)}"; else -> M.kisaTarih(g) }
+}
+
+// =====================================================================
+// ANA SAYFA KARTI
+// =====================================================================
+@Composable
+fun DefterKarti() {
+    Uyg.surum
+    val v = Uyg.v
+    val n = D.toplam(v); val son = D.sonNotlar(v, 1).firstOrNull()
+    Karo(Modifier.fillMaxWidth(), Color(0xFF0E7490), Color(0xFF38BDF8), "📒", if (n > 0) "$n not" else null, "Defter",
+        if (son != null) "Son: ${D.baslik(son)}" else "Uzun notlar, ödevler, fotoğraflar") { Defter.ac() }
+}
+
+@Composable
+fun DefterBaslik(ust: String?, baslik: String, sag: (@Composable () -> Unit)? = null) {
+    val r = rk
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 22.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).kart(r, 14.dp).clickable { if (!Defter.geri()) Uyg.git("ana") }, contentAlignment = Alignment.Center) { Yazi("‹", 28.sp, K7) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            if (ust != null) Yazi(ust.uppercase(java.util.Locale("tr")), 14.sp, K6, r.soluk)
+            Yazi(baslik, 26.sp, K8, modifier = Modifier.padding(top = 4.dp), satirAra = 30.sp)
+        }
+        if (sag != null) { Spacer(Modifier.width(10.dp)); sag() }
+    }
+}
+
+// =====================================================================
+// DEFTER (kategoriler, arama, son notlar)
+// =====================================================================
+@Composable
+fun DefterSayfa() {
+    Uyg.surum
+    val v = Uyg.v; val r = rk
+    DefterBaslik("📒 ${D.toplam(v)} not", "Defter")
+    Girdi(Defter.arama, "🔍 Defterde ara…") { Defter.arama = it }
+    Spacer(Modifier.height(6.dp))
+    val q = Defter.arama
+    if (q.isNotBlank()) {
+        val sonuc = D.ara(v, q)
+        KartBaslik("Arama sonucu", "${sonuc.size} not")
+        if (sonuc.isEmpty()) Bos("🔍", "Bulunamadı", "Başka bir kelimeyle dene.")
+        else Kart(ic = PaddingValues(6.dp)) { for (n in sonuc) key(n.id) { NotSatir(n, true) } }
+        return
+    }
+    KartBaslik("Kategoriler")
+    val kutular: List<DKategori?> = D.kategoriler(v) + listOf(null)
+    for (sira in kutular.chunked(2)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            for (k in sira) if (k != null) KategoriKutu(Modifier.weight(1f), k, D.sayi(v, k.id)) else YeniKategoriKutu(Modifier.weight(1f))
+            if (sira.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+    val son = D.sonNotlar(v, 5)
+    if (son.isNotEmpty()) {
+        KartBaslik("Son notlar")
+        Kart(ic = PaddingValues(6.dp)) { for (n in son) key(n.id) { NotSatir(n, true) } }
+    }
+    val sil = D.silinenler(v)
+    if (sil.isNotEmpty()) Kart(ic = PaddingValues(4.dp)) {
+        Secenek("🗑️", "Silinenler (${sil.size})", "30 gün durur, sonra kendiliğinden silinir", sag = { Yazi("›", 22.sp, renk = r.soluk) }) { Uyg.git("defterSil") }
+    }
+}
+
+@Composable
+fun KategoriKutu(m: Modifier, k: DKategori, sayi: Int) {
+    val renk = hex(k.renk)
+    Column(m.height(104.dp).clip(RoundedCornerShape(20.dp)).background(gecis(renk, renk.acik(.3f))).clickable { Defter.katAc(k.id) }.padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween) {
+        Yazi(k.simge, 26.sp)
+        Column { Yazi(k.ad, 16.5.sp, K8, Color.White, tekSatir = true); Yazi("$sayi not", 13.sp, K6, Color.White.copy(alpha = .92f)) }
+    }
+}
+
+@Composable
+fun YeniKategoriKutu(m: Modifier) {
+    val r = rk
+    Column(m.height(104.dp).clip(RoundedCornerShape(20.dp)).border(2.dp, r.cizgi, RoundedCornerShape(20.dp)).clickable { kategoriFormu(null) }.padding(14.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Yazi("＋", 26.sp, K8, r.marka); Yazi("Yeni kategori", 14.5.sp, K7, r.marka)
+    }
+}
+
+@Composable
+fun NotSatir(n: DNot, katGoster: Boolean = false) {
+    Uyg.surum
+    val r = rk; val v = Uyg.v
+    val k = D.kategori(v, n.kategori)
+    val (biten, toplam) = D.maddeSayisi(n)
+    val isaret = listOfNotNull(
+        if (katGoster && k != null) "${k.simge} ${k.ad}" else null,
+        zamanYaz(n.guncelleme).ifEmpty { null },
+        if (n.fotolar.isNotEmpty()) "📷 ${n.fotolar.size}" else null,
+        if (toplam > 0) "☑ $biten/$toplam" else null,
+    ).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().alpha(if (n.tamam) .55f else 1f).clip(RoundedCornerShape(14.dp)).clickable { Defter.notAc(n.id) }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (n.sabit) Yazi("📌 ", 14.sp)
+                if (n.tamam) Yazi("✓ ", 15.sp, K8, r.yesil)
+                Yazi(D.baslik(n), 16.sp, K7, tekSatir = true, ciz = n.tamam)
+            }
+            val o = D.onizleme(n)
+            if (o.isNotEmpty()) Yazi(o, 14.sp, renk = r.soluk, modifier = Modifier.padding(top = 2.dp))
+            if (isaret.isNotEmpty()) Yazi(isaret, 12.5.sp, K6, r.soluk, Modifier.padding(top = 4.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Yazi("›", 22.sp, renk = r.soluk)
+    }
+}
+
+// =====================================================================
+// KATEGORİ
+// =====================================================================
+@Composable
+fun DefterKatSayfa() {
+    Uyg.surum
+    val v = Uyg.v; val r = rk
+    val k = D.kategori(v, Defter.kat)
+    if (k == null) { LaunchedEffect(Unit) { Uyg.git("defter") }; return }
+    val liste = D.notlar(v, k.id)
+    DefterBaslik("${k.simge} ${liste.size} not", k.ad) {
+        Box(Modifier.size(44.dp).kart(r, 14.dp).clickable { kategoriMenu(k) }, contentAlignment = Alignment.Center) { Yazi("⋯", 22.sp, K8) }
+    }
+    Dugme("＋ Yeni not") { Defter.yeniNot(k.id) }
+    Spacer(Modifier.height(4.dp))
+    if (liste.isEmpty()) { Spacer(Modifier.height(10.dp)); Bos("📝", "Bu kategori boş", "Yukarıdaki düğmeyle ilk notunu yaz.") }
+    else {
+        val sabit = liste.filter { it.sabit }
+        val diger = liste.filter { !it.sabit }
+        if (sabit.isNotEmpty()) { KartBaslik("📌 Sabitlenenler"); Kart(ic = PaddingValues(6.dp)) { for (n in sabit) key(n.id) { NotSatir(n) } } }
+        if (diger.isNotEmpty()) { KartBaslik(if (sabit.isNotEmpty()) "Diğer notlar" else "Notlar"); Kart(ic = PaddingValues(6.dp)) { for (n in diger) key(n.id) { NotSatir(n) } } }
+    }
+}
+
+fun kategoriMenu(k: DKategori) = Uyg.ac {
+    SheetBaslik("${k.simge} ${k.ad}")
+    Secenek("✏️", "Adını, simgesini, rengini değiştir") { kategoriFormu(k) }
+    if (k.id != D.GENEL) Secenek("🗑️", "Kategoriyi sil", "İçindeki notlar silinmez, Genel'e taşınır", renk = rk.kirmizi) { kategoriSilSor(k) }
+}
+
+fun kategoriFormu(k0: DKategori?) = Uyg.ac {
+    var ad by remember { mutableStateOf(k0?.ad ?: "") }
+    var simge by remember { mutableStateOf(k0?.simge ?: D.SIMGELER[0]) }
+    var renk by remember { mutableStateOf(k0?.renk ?: D.RENKLER[D.kategoriler(Uyg.v).size % D.RENKLER.size]) }
+    var hata by remember { mutableStateOf<String?>(null) }
+    SheetBaslik(if (k0 == null) "Yeni kategori" else "Kategoriyi düzenle", if (k0 == null) "Örneğin: Matematik, Türkçe, Alışveriş" else null)
+    Etiketli("Adı") { Girdi(ad, "Kategori adı", buyuk = true, hata = hata != null) { ad = it.take(40); hata = null } }
+    hata?.let { Yazi(it, 13.5.sp, renk = rk.kirmizi, modifier = Modifier.padding(start = 2.dp, top = 0.dp, bottom = 12.dp)) }
+    Etiketli("Simge") { Secimler { for (s in D.SIMGELER) Secim(simge == s, s) { simge = s } } }
+    Etiketli("Renk") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (c in D.RENKLER) Box(Modifier.size(30.dp).clip(CircleShape).background(hex(c)).border(3.dp, if (renk == c) rk.yazi else Color.Transparent, CircleShape).clickable { renk = c })
+        }
+    }
+    Dugme("Kaydet") {
+        val a = ad.trim()
+        if (a.isEmpty()) { hata = "Bir ad yaz"; return@Dugme }
+        val ayni = D.kategoriler(Uyg.v).find { it.ad.equals(a, ignoreCase = true) && it.id != k0?.id }
+        if (ayni != null && k0 != null) { hata = "Bu adda bir kategori zaten var"; return@Dugme }
+        if (k0 == null) {
+            var yeni: DKategori? = null
+            Uyg.degistir(if (ayni != null) null else "$a kategorisi açıldı") { yeni = D.kategoriEkle(Uyg.v, a, simge, renk) }
+            yeni?.let { Defter.katAc(it.id) } ?: Uyg.kapat()
+        } else {
+            Uyg.kapat()
+            Uyg.degistir("Kaydedildi") { D.kategoriDuzenle(Uyg.v, k0.id, a, simge, renk) }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
+}
+
+fun kategoriSilSor(k: DKategori) = Uyg.ac {
+    val n = D.sayi(Uyg.v, k.id)
+    SheetBaslik("${k.ad} silinsin mi?", if (n > 0) "İçindeki $n not silinmez, Genel kategorisine taşınır." else "Bu kategori boş.")
+    Dugme("Evet, kategoriyi sil", tur = Tur.TEHLIKE) {
+        Uyg.git("defter")
+        Uyg.degistir("${k.ad} silindi${if (n > 0) ", notları Genel'de" else ""}") { D.kategoriSil(Uyg.v, k.id) }
+    }
+    Spacer(Modifier.height(10.dp))
+    Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
+}
+
+// =====================================================================
+// SİLİNENLER
+// =====================================================================
+@Composable
+fun DefterSilSayfa() {
+    Uyg.surum
+    val v = Uyg.v; val r = rk; val s = Defter.simdi()
+    val liste = D.silinenler(v)
+    DefterBaslik("🗑️ ${liste.size} not", "Silinenler")
+    Rehber("Silinen notlar burada 30 gün durur, sonra kendiliğinden silinir. İstersen geri getirebilirsin.")
+    Spacer(Modifier.height(14.dp))
+    if (liste.isEmpty()) Bos("🗑️", "Kutu boş", "Silinen not yok.")
+    else Kart(ic = PaddingValues(6.dp)) {
+        for (n in liste) key(n.id) {
+            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Yazi(D.baslik(n), 16.sp, K7, tekSatir = true)
+                    Yazi("${D.kalanGun(n, s)} gün sonra silinecek", 13.sp, renk = r.soluk)
+                }
+                Dugme("Geri getir", tur = Tur.IKINCIL, tam = false, kucuk = true) { Uyg.degistir("Not geri geldi") { D.geriGetir(Uyg.v, n.id) } }
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(r.kirmiziZ).clickable { kaliciSilSor(n) }, contentAlignment = Alignment.Center) {
+                    Yazi("✕", 16.sp, K8, r.kirmizi)
+                }
+            }
+        }
+    }
+}
+
+fun kaliciSilSor(n: DNot) = Uyg.ac {
+    SheetBaslik("Kalıcı olarak silinsin mi?", "\"${D.baslik(n)}\" tamamen silinir${if (n.fotolar.isNotEmpty()) ", fotoğraflarıyla birlikte" else ""}. Bu geri alınamaz.")
+    Dugme("Evet, kalıcı sil", tur = Tur.TEHLIKE) {
+        Uyg.kapat()
+        Uyg.degistir("Not kalıcı olarak silindi", geriAlinir = false) { DefterDosya.sil(D.kaliciSil(Uyg.v, n.id)) }
+    }
+    Spacer(Modifier.height(10.dp))
+    Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
+}
+
+// =====================================================================
+// NOT SAYFASI (tam ekran, alt çubuklu)
+// =====================================================================
+@Composable
+fun DefterNotSayfa(modifier: Modifier) {
+    Uyg.surum
+    Defter.degisim
+    val v = Uyg.v; val r = rk
+    val n = Defter.notId?.let { D.not(v, it) }
+    if (n == null || n.silindi != null) { LaunchedEffect(Unit) { Defter.geri() }; return }
+    val id = n.id
+    val k = D.kategori(v, n.kategori)
+    var baslik by remember(id) { mutableStateOf(n.baslik) }
+    var yazi by remember(id) { mutableStateOf(n.yazi) }
+    var maddeEkle by remember(id) { mutableStateOf(false) }
+    val odak = remember { FocusRequester() }
+    LaunchedEffect(id) { if (D.bosMu(n)) { delay(300); try { odak.requestFocus() } catch (_: Exception) {} } }
+    // Yazarken her harfte değil, 1 saniye durunca diske yazılır; çıkarken de yazılır.
+    LaunchedEffect(Defter.degisim) { if (Defter.bekleyen) { delay(1000); Defter.kaydetBekleyen() } }
+    DisposableEffect(id) {
+        onDispose {
+            Defter.kaydetBekleyen()
+            val x = D.not(Uyg.v, id)
+            // Hiçbir şey yazılmadan çıkılan yeni not saklanmaz
+            if (x != null && x.silindi == null && D.bosMu(x)) { D.kaliciSil(Uyg.v, id); Uyg.kaydet(); Uyg.yenile() }
+        }
+    }
+    fun yaz() { if (D.notYaz(Uyg.v, id, baslik, yazi, Defter.simdi())) Defter.degisti() }
+
+    Column(modifier.fillMaxWidth().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).kart(r, 14.dp).clickable { Defter.geri() }, contentAlignment = Alignment.Center) { Yazi("‹", 28.sp, K7) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { tasiSec(n) }) {
+                Yazi("${k?.simge ?: ""} ${k?.ad ?: ""}".trim().uppercase(java.util.Locale("tr")), 13.5.sp, K7, r.soluk, tekSatir = true)
+                Yazi(zamanYaz(n.guncelleme).let { if (it.isEmpty()) "yeni not" else "kaydedildi · $it" }, 12.5.sp, renk = r.soluk, tekSatir = true)
+            }
+            if (n.sabit) Yazi("📌", 20.sp)
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+            BasicTextField(baslik, { baslik = it.replace("\n", " ").take(120); yaz() }, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
+                textStyle = TextStyle(fontSize = 24.sp, fontWeight = K8, color = r.yazi, lineHeight = 30.sp), cursorBrush = SolidColor(r.marka),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { try { odak.requestFocus() } catch (_: Exception) {} }),
+                decorationBox = { ic -> Box { if (baslik.isEmpty()) Yazi("Başlık", 24.sp, K8, r.soluk); ic() } })
+            if (n.tamam) Box(Modifier.padding(bottom = 10.dp)) { Etiket("✓ Tamamlandı", r.yesilZ, r.yesil) }
+            BasicTextField(yazi, { yazi = it; yaz() }, Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(odak),
+                textStyle = TextStyle(fontSize = 17.sp, color = r.yazi, lineHeight = 25.sp), cursorBrush = SolidColor(r.marka),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                decorationBox = { ic -> Box { if (yazi.isEmpty()) Yazi("Yazmaya başla… Ödevler, sayfa numaraları, uzun notlar.", 17.sp, renk = r.soluk); ic() } })
+            MaddeListesi(n, maddeEkle) { maddeEkle = true }
+            Spacer(Modifier.height(30.dp))
+        }
+        Row(Modifier.fillMaxWidth().background(r.kart).navigationBarsPadding().imePadding().padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            AracDugme("☑", "Madde", maddeEkle) { maddeEkle = true }
+            AracDugme("📌", if (n.sabit) "Sabit" else "Sabitle", n.sabit) {
+                Uyg.degistir(if (n.sabit) "Sabitleme kaldırıldı" else "📌 Sabitlendi, listede en üstte durur") { D.sabitle(Uyg.v, id) }
+            }
+            AracDugme("✓", if (n.tamam) "Bitti" else "Bitirdim", n.tamam) {
+                val yeni = !n.tamam
+                Uyg.degistir(if (yeni) "Tamamlandı ✓" else "Tamamlandı işareti kalktı") { D.tamamla(Uyg.v, id, yeni, Defter.simdi()) }
+            }
+            AracDugme("⋯", "Diğer") { notMenusu(n) }
+        }
+    }
+}
+
+@Composable
+fun AracDugme(simge: String, ad: String, secili: Boolean = false, fn: () -> Unit) {
+    val r = rk
+    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (secili) r.markaZ else Color.Transparent).clickable(onClick = fn).padding(horizontal = 12.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Yazi(simge, 20.sp); Yazi(ad, 12.sp, K7, if (secili) r.marka else r.soluk, tekSatir = true)
+    }
+}
+
+@Composable
+fun MaddeListesi(n: DNot, ekleAcik: Boolean, ekleAc: () -> Unit) {
+    Uyg.surum
+    val r = rk
+    if (n.maddeler.isEmpty() && !ekleAcik) return
+    val (b, t) = D.maddeSayisi(n)
+    Spacer(Modifier.height(16.dp))
+    Yazi(if (t > 0) "☑ MADDELER · $b/$t" else "☑ MADDELER", 12.5.sp, K8, r.soluk, Modifier.padding(bottom = 6.dp))
+    for (m in n.maddeler.toList()) key(m.id) { MaddeSatir(n, m) }
+    if (ekleAcik) YeniMadde(n)
+    else Yazi("＋ Madde ekle", 15.sp, K7, r.marka, Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = ekleAc).padding(6.dp, 10.dp))
+}
+
+@Composable
+fun MaddeSatir(n: DNot, m: DMadde) {
+    Uyg.surum
+    val r = rk
+    var y by remember(m.id) { mutableStateOf(m.yazi) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(if (m.tamam) r.yesil else r.zemin2)
+            .border(1.5.dp, if (m.tamam) r.yesil else r.cizgi, RoundedCornerShape(9.dp))
+            .clickable { Uyg.degistir { D.maddeIsaretle(Uyg.v, n.id, m.id, Defter.simdi()) } }, contentAlignment = Alignment.Center) {
+            if (m.tamam) Yazi("✓", 16.sp, K8, Color.White)
+        }
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(y, { s -> y = s.replace("\n", " ").take(300); if (y.isNotBlank()) { D.maddeYaz(Uyg.v, n.id, m.id, y, Defter.simdi()); Defter.degisti() } },
+            Modifier.weight(1f), cursorBrush = SolidColor(r.marka),
+            textStyle = TextStyle(fontSize = 16.sp, color = if (m.tamam) r.soluk else r.yazi, textDecoration = if (m.tamam) TextDecoration.LineThrough else null))
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable { Uyg.degistir("Madde silindi") { D.maddeSil(Uyg.v, n.id, m.id, Defter.simdi()) } },
+            contentAlignment = Alignment.Center) { Yazi("✕", 14.sp, K7, r.soluk) }
+    }
+}
+
+@Composable
+fun YeniMadde(n: DNot) {
+    val r = rk
+    var y by remember { mutableStateOf("") }
+    val odak = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(200); try { odak.requestFocus() } catch (_: Exception) {} }
+    fun ekle() { val t = y.trim(); if (t.isNotEmpty()) { y = ""; Uyg.degistir { D.maddeEkle(Uyg.v, n.id, t, Defter.simdi()) } } }
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).border(1.5.dp, r.marka, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Yazi("＋", 16.sp, K8, r.marka) }
+        Spacer(Modifier.width(10.dp))
+        BasicTextField(y, { y = it.replace("\n", "").take(300) }, Modifier.weight(1f).focusRequester(odak), singleLine = true, cursorBrush = SolidColor(r.marka),
+            textStyle = TextStyle(fontSize = 16.sp, color = r.yazi),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { ekle() }),
+            decorationBox = { ic -> Box { if (y.isEmpty()) Yazi("Madde yaz, Enter'a bas…", 16.sp, renk = r.soluk); ic() } })
+        if (y.isNotBlank()) Box(Modifier.size(36.dp).clip(CircleShape).background(r.marka).clickable { ekle() }, contentAlignment = Alignment.Center) { Yazi("✓", 15.sp, K8, Color.White) }
+    }
+}
+
+fun notMenusu(n: DNot) = Uyg.ac {
+    SheetBaslik(D.baslik(n))
+    Secenek("📂", "Başka kategoriye taşı", "Şu an: ${D.kategori(Uyg.v, n.kategori)?.ad ?: "Genel"}") { tasiSec(n) }
+    Secenek("🗑️", "Notu sil", "Silinenler'de 30 gün durur", renk = rk.kirmizi) {
+        Uyg.kapat()
+        Uyg.degistir("Not silindi · Silinenler'de 30 gün durur") { Defter.kaydetBekleyen(); D.sil(Uyg.v, n.id, Defter.simdi()) }
+    }
+}
+
+fun tasiSec(n: DNot) = Uyg.ac {
+    SheetBaslik("Hangi kategoriye?", "Not seçtiğin kategoriye taşınır.")
+    for (k in D.kategoriler(Uyg.v)) Secenek(k.simge, k.ad, if (k.id == n.kategori) "şu an burada" else null) {
+        Uyg.kapat()
+        if (k.id != n.kategori) { Uyg.degistir("${k.ad} kategorisine taşındı") { D.tasi(Uyg.v, n.id, k.id) }; Defter.kat = k.id }
+    }
+}
+
+/** Defter fotoğraf dosyaları (filesDir/defter). Fotoğraf ekleme 3. adımda; şimdilik yalnız silme. */
+object DefterDosya {
+    fun klasor() = java.io.File(Uyg.baglam.filesDir, "defter").apply { mkdirs() }
+    fun sil(adlar: List<String>) { for (a in adlar) try { java.io.File(klasor(), a).delete() } catch (_: Exception) {} }
+}

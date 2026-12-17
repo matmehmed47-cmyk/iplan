@@ -171,6 +171,7 @@ fun NotSatir(n: DNot, katGoster: Boolean = false) {
         zamanYaz(n.guncelleme).ifEmpty { null },
         if (n.fotolar.isNotEmpty()) "📷 ${n.fotolar.size}" else null,
         if (toplam > 0) "☑ $biten/$toplam" else null,
+        D.hatirlatmaYazi(v, n, Uyg.bugun()),
     ).joinToString(" · ")
     Row(Modifier.fillMaxWidth().alpha(if (n.tamam) .55f else 1f).clip(RoundedCornerShape(14.dp)).clickable { Defter.notAc(n.id) }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -346,7 +347,10 @@ fun DefterNotSayfa(modifier: Modifier) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { try { odak.requestFocus() } catch (_: Exception) {} }),
                 decorationBox = { ic -> Box { if (baslik.isEmpty()) Yazi("Başlık", 24.sp, K8, r.soluk); ic() } })
-            if (n.tamam) Box(Modifier.padding(bottom = 10.dp)) { Etiket("✓ Tamamlandı", r.yesilZ, r.yesil) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (n.tamam) Box(Modifier.padding(bottom = 10.dp)) { Etiket("✓ Tamamlandı", r.yesilZ, r.yesil) }
+                D.hatirlatmaYazi(v, n, Uyg.bugun())?.let { y -> Box(Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(99.dp)).clickable { hatirlatmaFormu(n) }) { Etiket("$y · değiştir", r.markaZ, r.marka) } }
+            }
             FotoIzgara(n)
             BasicTextField(yazi, { yazi = it; yaz() }, Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(odak),
                 textStyle = TextStyle(fontSize = 17.sp, color = r.yazi, lineHeight = 25.sp), cursorBrush = SolidColor(r.marka),
@@ -359,6 +363,7 @@ fun DefterNotSayfa(modifier: Modifier) {
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             AracDugme("📷", "Foto") { fotoMenu(n) }
             AracDugme("☑", "Madde", maddeEkle) { maddeEkle = true }
+            AracDugme("⏰", "Hatırlat", D.hatirlatmaYazi(v, n, Uyg.bugun()) != null) { hatirlatmaFormu(n) }
             AracDugme("📌", if (n.sabit) "Sabit" else "Sabitle", n.sabit) {
                 Uyg.degistir(if (n.sabit) "Sabitleme kaldırıldı" else "📌 Sabitlendi, listede en üstte durur") { D.sabitle(Uyg.v, id) }
             }
@@ -372,12 +377,48 @@ fun DefterNotSayfa(modifier: Modifier) {
 }
 
 @Composable
-fun AracDugme(simge: String, ad: String, secili: Boolean = false, fn: () -> Unit) {
+fun RowScope.AracDugme(simge: String, ad: String, secili: Boolean = false, fn: () -> Unit) {
     val r = rk
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (secili) r.markaZ else Color.Transparent).clickable(onClick = fn).padding(horizontal = 9.dp, vertical = 5.dp),
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (secili) r.markaZ else Color.Transparent).clickable(onClick = fn).padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Yazi(simge, 20.sp); Yazi(ad, 12.sp, K7, if (secili) r.marka else r.soluk, tekSatir = true)
+        Yazi(simge, 20.sp); Yazi(ad, 11.5.sp, K7, if (secili) r.marka else r.soluk, tekSatir = true)
     }
+}
+
+/** Notun hatırlatması: gün ve saat seçilir; o saatte "deftere bak" bildirimi gelir. */
+fun hatirlatmaFormu(n: DNot) = Uyg.ac {
+    val c = androidx.compose.ui.platform.LocalContext.current
+    val v = Uyg.v; val b = Uyg.bugun()
+    val h = D.hatirlatma(v, n)
+    val ilk = h?.tarih?.takeIf { it >= b } ?: M.gunEkle(b, 1)
+    var gun by remember { mutableStateOf(if (ilk == b) "bugun" else if (ilk == M.gunEkle(b, 1)) "yarin" else "sec") }
+    var secTarih by remember { mutableStateOf(ilk) }
+    var saat by remember { mutableStateOf(h?.saat ?: "19:00") }
+    var gecti by remember { mutableStateOf(false) }
+    SheetBaslik("⏰ Hatırlat", "Seçtiğin saatte \"${D.baslik(n)} · deftere bak\" bildirimi gelir. Takvimde ve Bugün ekranında da görünür.")
+    Spacer(Modifier.height(10.dp))
+    Etiketli("Hangi gün?") {
+        Secimler {
+            Secim(gun == "bugun", "Bugün") { gun = "bugun"; gecti = false }
+            Secim(gun == "yarin", "Yarın") { gun = "yarin"; gecti = false }
+            Secim(gun == "sec", if (gun == "sec") "📅 ${M.kisaTarih(secTarih)}" else "📅 Gün seç") { gun = "sec"; tarihSec(c, secTarih, b) { secTarih = it; gecti = false } }
+        }
+    }
+    Etiketli("Kaçta?") { SaatSec(saat) { saat = it; gecti = false } }
+    if (gecti) Yazi("Bu saat geçti. Başka bir saat ya da gün seç.", 13.5.sp, K7, rk.kirmizi, Modifier.padding(bottom = 10.dp))
+    Dugme(if (h == null) "Hatırlatmayı kur" else "Hatırlatmayı güncelle") {
+        val t = when (gun) { "bugun" -> b; "yarin" -> M.gunEkle(b, 1); else -> secTarih }
+        if (M.saatMs(t, saat) <= System.currentTimeMillis()) { gecti = true; return@Dugme }
+        Uyg.kapat()
+        Defter.kaydetBekleyen()
+        Uyg.degistir("⏰ ${gunAdi(t)} ${saat}'de hatırlatacağım") { D.hatirlatmaKur(Uyg.v, n.id, t, saat) }
+    }
+    if (h != null) {
+        Spacer(Modifier.height(10.dp))
+        Dugme("Hatırlatmayı kaldır", tur = Tur.TEHLIKE) { Uyg.kapat(); Uyg.degistir("Hatırlatma kaldırıldı") { D.hatirlatmaSil(Uyg.v, n.id) } }
+    }
+    Spacer(Modifier.height(10.dp))
+    Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
 }
 
 @Composable

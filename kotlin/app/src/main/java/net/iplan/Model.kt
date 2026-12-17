@@ -82,6 +82,8 @@ data class Not(
     var hatirlat: Boolean = true,
     var onceden: List<Int>? = null,
     var bitis: String? = null,
+    /** Defter notunun hatırlatmasıysa o notun kimliği */
+    var defter: String? = null,
 )
 
 @Serializable

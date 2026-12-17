@@ -25,9 +25,10 @@ object Bildirim {
         })
     }
 
-    private fun ac(c: Context, ekran: String, istek: Int, gunsec: String? = null): PendingIntent {
+    private fun ac(c: Context, ekran: String, istek: Int, gunsec: String? = null, defter: String? = null): PendingIntent {
         val i = Intent(c, AnaEkran::class.java).putExtra("ekran", ekran).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (gunsec != null) i.putExtra("gunsec", gunsec)
+        if (defter != null) i.putExtra("defternot", defter)
         return PendingIntent.getActivity(c, istek, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -44,7 +45,7 @@ object Bildirim {
             .setStyle(Notification.BigTextStyle().bigText(a.optString("metin")))
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(ac(c, if (tur == "ozet") "hafta" else "bugun", nid))
+            .setContentIntent(a.optString("defter").takeIf { it.isNotEmpty() }?.let { ac(c, "defter", nid, defter = it) } ?: ac(c, if (tur == "ozet") "hafta" else "bugun", nid))
         val eylemler = a.optJSONArray("eylemler") ?: JSONArray()
         val ids = (a.optJSONArray("ids") ?: JSONArray()).toString()
         val simge = Icon.createWithResource(c, R.drawable.ic_bildirim)

@@ -430,6 +430,8 @@ class AnaEkran : ComponentActivity() {
         if (BuildConfig.DEBUG && i?.getBooleanExtra("demo", false) == true) { Uyg.demo(); Uyg.hikaye = null; Uyg.kapat() }
         val e = i?.getStringExtra("ekran")
         if (e != null && Uyg.v.kurulum) Uyg.git(if (e == "planlar") "plan" else e)
+        // Defter hatırlatması: bildirime dokununca not açılır
+        i?.getStringExtra("defternot")?.let { id -> i!!.removeExtra("defternot"); if (Uyg.v.kurulum) { val n = D.not(Uyg.v, id); if (n != null && n.silindi == null) { Uyg.kapat(); Defter.notAc(id) } } }
         // Bildirimdeki "Gün seç": o iş için gün seçme ekranı açılır
         i?.getStringExtra("gunsec")?.let { id -> i!!.removeExtra("gunsec"); if (Uyg.v.kurulum) { val o = M.ornek(Uyg.v, id); if (o.durum == "bekliyor") gunSec(o) } }
         if (BuildConfig.DEBUG) when (i?.getStringExtra("ac")) {
@@ -440,6 +442,12 @@ class AnaEkran : ComponentActivity() {
             "anahtar" -> anahtarFormu()
             "ornekFoto" -> ornekFoto(i.getIntExtra("adet", 1))
             "yedekDene" -> yedekDene()
+            "defterBildirim" -> Uyg.v.defterNotlar.find { it.baslik.startsWith("Sayfa 75") }?.let { n ->
+                val h = D.hatirlatmaKur(Uyg.v, n.id, Uyg.bugun(), M.simdiSaat()) ?: return@let
+                Uyg.yenile()
+                M.alarmlar(Uyg.v, System.currentTimeMillis() - 60_000).let { d -> (0 until d.length()).map { d.getJSONObject(it) }.find { it.optString("defter") == n.id && it.optString("ids").contains(h.id) } }
+                    ?.let { Bildirim.goster(this, it) }
+            }
             "sabah" -> { val b = Uyg.bugun(); M.sabahAlarmi(Uyg.v, b, System.currentTimeMillis(), M.sabahIsleri(Uyg.v, b, b))?.let { Bildirim.goster(this, it) } }
         }
     }

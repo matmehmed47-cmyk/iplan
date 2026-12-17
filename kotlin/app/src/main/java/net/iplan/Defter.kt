@@ -60,6 +60,7 @@ object D {
         val b = baslik.take(120)
         if (n.baslik == b && n.yazi == yazi) return false
         n.baslik = b; n.yazi = yazi; n.guncelleme = simdi
+        hatirlatma(v, n)?.let { it.baslik = hatirlatmaBaslik(n) }
         return true
     }
     fun bosMu(n: DNot) = n.baslik.isBlank() && n.yazi.isBlank() && n.maddeler.isEmpty() && n.fotolar.isEmpty()
@@ -69,7 +70,38 @@ object D {
         n.kategori = kategori; return true
     }
     fun sabitle(v: Veri, id: String): Boolean { val n = not(v, id) ?: return false; n.sabit = !n.sabit; return n.sabit }
-    fun tamamla(v: Veri, id: String, tamam: Boolean, simdi: Long) { not(v, id)?.let { it.tamam = tamam; it.guncelleme = simdi } }
+    /** Not bitince bağlı hatırlatma da "yapıldı" sayılır (bildirimi gelmez); geri alınca yeniden bekler. */
+    fun tamamla(v: Veri, id: String, tamam: Boolean, simdi: Long) {
+        val n = not(v, id) ?: return
+        n.tamam = tamam; n.guncelleme = simdi
+        hatirlatma(v, n)?.let { h -> val k = "${h.id}|${h.tarih}"; if (tamam) v.notBitti[k] = DOGRU else v.notBitti.remove(k) }
+    }
+
+    // ---------- hatırlatma: takvimdeki bir Not'a bağlanır ----------
+    fun hatirlatma(v: Veri, n: DNot): Not? = n.hatirlatma?.let { h -> v.notlar.find { it.id == h && it.defter == n.id } }
+    fun hatirlatmaBaslik(n: DNot) = "📒 ${baslik(n)}"
+    /** Notun hatırlatmasını kurar ya da değiştirir. Takvimde ve Bugün'de görünür, saatinde bildirim gelir. */
+    fun hatirlatmaKur(v: Veri, id: String, tarih: String, saat: String): Not? {
+        val n = not(v, id) ?: return null
+        hatirlatmaSil(v, id)
+        val kat = kategori(v, n.kategori)?.ad ?: "Genel"
+        val h = Not(id = M.kimlik("n"), baslik = hatirlatmaBaslik(n), tarih = tarih, saat = saat, aciklama = "$kat defterine bak", hatirlat = true, defter = n.id)
+        v.notlar.add(h); n.hatirlatma = h.id
+        if (n.tamam) n.tamam = false
+        return h
+    }
+    fun hatirlatmaSil(v: Veri, id: String) {
+        val n = not(v, id)
+        v.notlar.removeAll { it.defter == id }
+        n?.hatirlatma = null
+    }
+    /** Listede görünen kısa yazı: "⏰ bugün 19:00", "⏰ yarın 08:30", "⏰ 24 Aralık 19:00". Geçmiş ya da yapılmışsa null. */
+    fun hatirlatmaYazi(v: Veri, n: DNot, bugun: String): String? {
+        val h = hatirlatma(v, n) ?: return null
+        if (h.tarih < bugun || M.notDurum(v, h, h.tarih) != "bekliyor") return null
+        val g = when (h.tarih) { bugun -> "bugün"; M.gunEkle(bugun, 1) -> "yarın"; else -> M.kisaTarih(h.tarih) }
+        return "⏰ $g ${h.saat ?: ""}".trim()
+    }
 
     // ---------- maddeler ----------
     fun maddeEkle(v: Veri, id: String, yazi: String, simdi: Long): DMadde? {
@@ -127,7 +159,7 @@ object D {
     }
 
     // ---------- Silinenler ----------
-    fun sil(v: Veri, id: String, simdi: Long): DNot? { val n = not(v, id) ?: return null; n.silindi = simdi; n.sabit = false; return n }
+    fun sil(v: Veri, id: String, simdi: Long): DNot? { val n = not(v, id) ?: return null; hatirlatmaSil(v, id); n.silindi = simdi; n.sabit = false; return n }
     fun geriGetir(v: Veri, id: String): Boolean {
         val n = not(v, id) ?: return false
         if (n.silindi == null) return false
@@ -138,11 +170,12 @@ object D {
     fun silinenler(v: Veri): List<DNot> = v.defterNotlar.filter { it.silindi != null }.sortedByDescending { it.silindi }
     fun kalanGun(n: DNot, simdi: Long): Int { val s = n.silindi ?: return SILINEN_GUN; return maxOf(0, SILINEN_GUN - ((simdi - s) / GUN_MS).toInt()) }
     /** Hemen kalıcı sil. Dönen liste: silinecek fotoğraf dosyaları. */
-    fun kaliciSil(v: Veri, id: String): List<String> { val n = not(v, id) ?: return emptyList(); v.defterNotlar.remove(n); return n.fotolar.toList() }
+    fun kaliciSil(v: Veri, id: String): List<String> { val n = not(v, id) ?: return emptyList(); hatirlatmaSil(v, id); v.defterNotlar.remove(n); return n.fotolar.toList() }
     /** 30 günü dolan silinenleri kalıcı siler. Dönen liste: silinecek fotoğraf dosyaları. */
     fun temizle(v: Veri, simdi: Long): List<String> {
         val eski = v.defterNotlar.filter { val s = it.silindi; s != null && simdi - s >= SILINEN_GUN * GUN_MS }
         if (eski.isEmpty()) return emptyList()
+        for (n in eski) hatirlatmaSil(v, n.id)
         v.defterNotlar.removeAll(eski.toSet())
         return eski.flatMap { it.fotolar }
     }

@@ -96,7 +96,10 @@ fun notIsaret(n: Not, d: String) {
     val k = "${n.id}|$d"
     val bitti = Uyg.v.notBitti[k] == DOGRU
     if (!bitti) Uyg.sonBiten = k
-    Uyg.degistir(if (bitti) "İşaret kaldırıldı" else kutlama()) { if (bitti) Uyg.v.notBitti.remove(k) else Uyg.v.notBitti[k] = DOGRU }
+    Uyg.degistir(if (bitti) "İşaret kaldırıldı" else kutlama()) {
+        if (bitti) Uyg.v.notBitti.remove(k) else Uyg.v.notBitti[k] = DOGRU
+        n.defter?.let { D.tamamla(Uyg.v, it, !bitti, System.currentTimeMillis()) }
+    }
 }
 
 fun notMenu(n: Not, d: String) = Uyg.ac {
@@ -106,6 +109,8 @@ fun notMenu(n: Not, d: String) = Uyg.ac {
     SheetBaslik(n.baslik, "${gunAdi(d)}${if (n.saat != null) " · 🔔 ${n.saat}" else " · saat yok"}${if (tekrarli) " · " + TEKRAR_AD[n.tekrar] else ""}")
     if (n.aciklama.isNotEmpty()) Rehber(n.aciklama)
     Spacer(Modifier.height(10.dp))
+    val dn = n.defter?.let { D.not(v, it) }?.takeIf { it.silindi == null }
+    if (dn != null) Secenek("📒", "Deftere git", "Notu aç") { Uyg.kapat(); Defter.notAc(dn.id) }
     if (bitti) Secenek("↩️", "İşareti kaldır", "Yanlışlıkla işaretlediysen") { Uyg.kapat(); notIsaret(n, d) }
     else Secenek("✅", "Yaptım") { Uyg.kapat(); notIsaret(n, d) }
     Secenek("✏️", "Düzenle", "Adını, gününü ya da saatini değiştir") { ekleFormu(n, d) }

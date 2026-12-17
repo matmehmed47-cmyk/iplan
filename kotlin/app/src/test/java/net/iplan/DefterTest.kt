@@ -198,4 +198,68 @@ class DefterTest {
         assertNull(bos.inputStream().use { Yedek.zipOku(it, hedef) })
         gecici.deleteRecursively()
     }
+
+    @Test fun hatirlatmaKurulurVeBildirimGelir() {
+        val v = veri()
+        val m = D.kategoriEkle(v, "Matematik")!!
+        val n = D.notEkle(v, m.id, t0, "Sayfa 75-76 ödevi")
+        val h = D.hatirlatmaKur(v, n.id, "2026-12-18", "19:00")!!
+        assertEquals("📒 Sayfa 75-76 ödevi", h.baslik)
+        assertEquals("Matematik defterine bak", h.aciklama)
+        assertEquals(n.id, h.defter)
+        assertEquals(1, v.notlar.size) // takvimde bir hatırlatma
+        val alarmlar = M.alarmlar(v, M.saatMs("2026-12-17", "12:00"))
+        val a = (0 until alarmlar.length()).map { alarmlar.getJSONObject(it) }.single { it.optString("defter") == n.id }
+        assertEquals(M.saatMs("2026-12-18", "19:00"), a.getLong("zaman"))
+        assertEquals("📒 Sayfa 75-76 ödevi", a.getString("baslik"))
+        assertTrue(a.getString("metin").contains("Matematik defterine bak"))
+        assertEquals("[\"yapildi\"]", a.getJSONArray("eylemler").toString())
+        assertEquals("⏰ yarın 19:00", D.hatirlatmaYazi(v, n, "2026-12-17"))
+        assertEquals("⏰ bugün 19:00", D.hatirlatmaYazi(v, n, "2026-12-18"))
+        assertNull(D.hatirlatmaYazi(v, n, "2026-12-19")) // geçti
+        // Yeniden kurunca eskisi gider, tek hatırlatma kalır
+        D.hatirlatmaKur(v, n.id, "2026-12-20", "08:30")
+        assertEquals(1, v.notlar.size)
+        assertEquals("⏰ 20 Aralık 08:30", D.hatirlatmaYazi(v, n, "2026-12-17"))
+        // Başlık değişince hatırlatmanın adı da değişir
+        D.notYaz(v, n.id, "Kesir ödevi", "", t0 + 1)
+        assertEquals("📒 Kesir ödevi", v.notlar[0].baslik)
+    }
+
+    @Test fun bildirimdenYaptimNotuBitirir() {
+        val v = veri()
+        val n = D.notEkle(v, "genel", t0, "Ödev")
+        val h = D.hatirlatmaKur(v, n.id, "2026-12-18", "19:00")!!
+        M.olaylariUygula(v, "[{\"tur\":\"yapildi\",\"zaman\":${M.saatMs("2026-12-18", "19:01")},\"ids\":[\"not|${h.id}|2026-12-18\"]}]")
+        assertTrue(D.not(v, n.id)!!.tamam) // defterdeki not da bitti
+        assertEquals("yapildi", M.notDurum(v, h, "2026-12-18"))
+    }
+
+    @Test fun notBitinceHatirlatmaGelmez() {
+        val v = veri()
+        val n = D.notEkle(v, "genel", t0, "Ödev")
+        val h = D.hatirlatmaKur(v, n.id, "2026-12-18", "19:00")!!
+        D.tamamla(v, n.id, true, t0)
+        assertEquals("yapildi", M.notDurum(v, h, "2026-12-18"))
+        val alarmlar = M.alarmlar(v, M.saatMs("2026-12-17", "12:00"))
+        assertTrue((0 until alarmlar.length()).none { alarmlar.getJSONObject(it).optString("defter") == n.id })
+        assertNull(D.hatirlatmaYazi(v, n, "2026-12-17"))
+        D.tamamla(v, n.id, false, t0) // geri alınca hatırlatma yeniden bekler
+        assertEquals("bekliyor", M.notDurum(v, h, "2026-12-18"))
+    }
+
+    @Test fun notSilinceHatirlatmaDaSilinir() {
+        val v = veri()
+        val a = D.notEkle(v, "genel", t0, "A"); D.hatirlatmaKur(v, a.id, "2026-12-18", "19:00")
+        val b = D.notEkle(v, "genel", t0, "B"); D.hatirlatmaKur(v, b.id, "2026-12-18", "20:00")
+        v.notlar.add(Not("baska", "Dişçi", "2026-12-18", "10:00")) // defterle ilgisiz takvim notu
+        D.sil(v, a.id, t0)
+        assertEquals(listOf("📒 B", "Dişçi"), v.notlar.map { it.baslik })
+        D.kaliciSil(v, b.id)
+        assertEquals(listOf("Dişçi"), v.notlar.map { it.baslik })
+        val c = D.notEkle(v, "genel", t0, "C"); D.hatirlatmaKur(v, c.id, "2026-12-18", "19:00")
+        D.hatirlatmaSil(v, c.id)
+        assertEquals(listOf("Dişçi"), v.notlar.map { it.baslik })
+        assertNull(D.not(v, c.id)!!.hatirlatma)
+    }
 }

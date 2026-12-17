@@ -108,15 +108,15 @@ tikla "Matematik"; tikla "Kesirler konu özeti"; cek d10-uzun-not 1
 varK "Kural 6" "uzun yazının tamamı sayfada"
 
 yaz "=== 12. Fotoğraf ekleme (tahta fotoğrafı, gerçek ekleme yolu) ==="
-ac --es ac ornekFoto; sleep 3; cek f1-foto-eklendi 1
-varK "Fotoğraf eklendi" "fotoğraf eklendi mesajı"
+adb shell am start -W -n $Q --ez demo true --es ac ornekFoto >/dev/null
+varK "Fotoğraf eklendi" "fotoğraf eklendi mesajı"; cek f1-foto-eklendi 0
 varK "Fotoğraf 1" "fotoğraf notun içinde küçük kare olarak görünüyor"
 varK "Sayfa 75-76 ödevi" "fotoğraf doğru nota eklendi"
 
 yaz "=== 13. Tam ekran fotoğraf ==="
 tikla "Fotoğraf 1"; cek f2-tam-ekran 1
 varK "1 / 1" "fotoğraf tam ekran açıldı (1 / 1)"
-k=$(bul "Büyük fotoğraf 1") && { adb shell input tap $k; adb shell input tap $k; sleep 1.5; }
+k=$(bul "Büyük fotoğraf 1") && { set -- $k; adb shell "input tap $1 $2; input tap $1 $2"; sleep 1.5; }
 cek f2b-buyutuldu 0
 adb shell input keyevent 4; sleep 1.5
 varK "Sayfa 75-76 ödevi" "geri tuşu tam ekranı kapattı, not sayfasına döndü"
@@ -138,7 +138,8 @@ if [ -n "$k" ]; then adb shell input tap $k; sleep 1.5; cek f4b-galeri-secildi 0
 else yaz "⚠️ galeri seçicisinde fotoğraf bulunamadı (ekran f4-galeri.png)"; adb shell input keyevent 4; sleep 1; fi
 
 yaz "=== 16. Kamera (sanal telefonun kamerası) ==="
-ac --es ekran defter; tikla "Matematik"; tikla "Sayfa 75-76 ödevi"; sleep 1
+ac --es ekran defter; tikla "Matematik"; tikla "Kesirler konu özeti"; sleep 1
+if bul "Fotoğraf 1" >/dev/null; then yaz "  (uyarı: notta zaten fotoğraf var)"; fi
 tikla "Foto" tam; tikla "Fotoğraf çek"; sleep 5; cek f5-kamera 0
 dok; cp ekranlar/u.xml ekranlar/kamera-u.xml
 adb shell input keyevent 27; sleep 3
@@ -147,7 +148,7 @@ cek f5b-kamera-cekti 0
 for a in "Done" "OK" "Tamam"; do k=$(bul "$a") && { adb shell input tap $k; break; }; done
 dok; k=$(python3 kotlin/ui.py ekranlar/u.xml "done" ) && adb shell input tap $k
 sleep 5; cek f5c-kamera-sonra 1
-if bul "Fotoğraf eklendi" >/dev/null || bul "Fotoğraf 1" >/dev/null; then yaz "✅ kameradan çekilen fotoğraf nota eklendi"; else yaz "⚠️ sanal telefonun kamerası denenemedi (ekran f5-kamera.png) — telefonunda denenecek"; fi
+if bul "Kesirler konu özeti" >/dev/null && bul "Fotoğraf 1" >/dev/null; then yaz "✅ kameradan çekilen fotoğraf nota eklendi"; else yaz "⚠️ sanal telefonun kamerası denenemedi (ekran f5-kamera.png) — telefonunda denenecek"; fi
 
 yaz "=== 17. Fotoğraf sınırı (31 fotoğraf denemesi) ==="
 ac --es ac ornekFoto --ei adet 31
@@ -159,10 +160,10 @@ adb shell input keyevent 4; sleep 1
 yaz "=== 18. Fotoğraflı yedek ==="
 adb shell am start -W -n $Q --es ac yedekDene >/dev/null
 if bekle "veri tamam · 30 fotoğraf" 20; then yaz "✅ yedek dosyası veriyi ve 30 fotoğrafı taşıyor, geri açılıyor"; else yaz "❌ yedek denemesi"; fi
-cek f7-yedek 0
-dok; python3 - <<'PY' | tee -a $SONUC
+cp ekranlar/u.xml ekranlar/yedek-u.xml; cek f7-yedek 0
+python3 - <<'PY' | tee -a $SONUC
 import re
-s=open("ekranlar/u.xml",encoding="utf-8").read()
+s=open("ekranlar/yedek-u.xml",encoding="utf-8").read()
 m=re.search(r"kenar (\d+) · ortalama (\d+) KB",s)
 if m:
     k,kb=map(int,m.groups())
@@ -177,3 +178,38 @@ tikla "Fotoğraf 1"; tikla "🗑️" tam; cek f8-foto-sil 1
 varK "Fotoğraf silinsin mi?" "silmeden önce soruyor"
 tikla "Evet, sil"; varK "1 / 29" "fotoğraf silindi, 29 kaldı"
 cek f8b-silindi 0
+
+yaz "=== 20. Hatırlatma kurma ==="
+ac --es ekran defter; tikla "Matematik"; tikla "Sayfa 75-76 ödevi"; sleep 1
+tikla "Hatırlat" tam; cek h1-hatirlat-formu 1
+varK "Kaçta?" "hatırlatma formu açıldı"
+tikla "Yarın" tam; tikla "Hatırlatmayı kur"; cek h2-kuruldu 0
+varK "hatırlatacağım" "hatırlatma kuruldu mesajı"
+varK "⏰ yarın 19:00 · değiştir" "notun üstünde hatırlatma etiketi"
+geri; varK "⏰ yarın 19:00" "listede hatırlatma görünüyor"
+
+yaz "=== 21. Ana sayfada Yaklaşanlar ==="
+adb shell am start -W -n $Q --es ekran ana >/dev/null; sleep 2; cek h3-yaklasanlar 1
+varK "📒 Sayfa 75-76 ödevi" "hatırlatma ana sayfadaki Yaklaşanlar'da"
+tikla "📒 Sayfa 75-76 ödevi"; varK "Deftere git" "takvim kartında 'Deftere git' var"
+tikla "Deftere git"; varK "kaydedildi" "'Deftere git' notu açtı"
+
+yaz "=== 22. Bildirim ve dokununca not açılması ==="
+adb shell service call notification 1 >/dev/null 2>&1
+adb shell am start -W -n $Q --es ekran ana --es ac defterBildirim >/dev/null; sleep 2
+adb shell input keyevent 3; sleep 1
+adb shell cmd statusbar expand-notifications; sleep 3; cek h4-bildirim 1
+varK "📒 Sayfa 75-76 ödevi" "bildirim geldi"
+varK "defterine bak" "bildirimde 'Matematik defterine bak'"
+varK "Yaptım ✓" "bildirimde 'Yaptım' düğmesi"
+tikla "defterine bak"; sleep 3; cek h5-bildirimden-acildi 1
+varK "kaydedildi" "bildirime dokununca not açıldı"
+varK "Sayfa 75-76 ödevi" "açılan not doğru not"
+
+yaz "=== 23. Bildirimdeki Yaptım notu bitirir ==="
+adb shell am start -W -n $Q --es ekran ana --es ac defterBildirim >/dev/null; sleep 2
+adb shell input keyevent 3; sleep 1
+adb shell cmd statusbar expand-notifications; sleep 3
+tikla "Yaptım ✓"; sleep 2; adb shell cmd statusbar collapse
+adb shell am start -W -n $Q --es ekran defterNot >/dev/null; sleep 3; cek h6-yaptim-sonra 1
+varK "Tamamlandı" "bildirimdeki 'Yaptım' defterdeki notu bitirdi"

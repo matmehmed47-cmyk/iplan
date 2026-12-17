@@ -545,6 +545,7 @@ object M {
                 }
                 out += alarm(sayiId("not${n.id}$d"), "not", saatMs(d, saat), n.baslik,
                     "⏰ $saat${if (n.aciklama.isNotEmpty()) " · " + n.aciklama else ""}", listOf("not|${n.id}|$d"), listOf("yapildi"))
+                    .apply { if (n.defter != null) put("defter", n.defter) }
             }
             if (v.ayar.ozet && haftaGunu(d) == 6 && !durdu && v.planlar.any { it.aktif }) {
                 out += alarm(sayiId("ozet$d"), "ozet", saatMs(d, "20:00"), "Haftanın özeti hazır 📊",
@@ -566,7 +567,11 @@ object M {
             for (j in 0 until ids.length()) {
                 val id = ids.optString(j)
                 if (id.startsWith("not|")) {
-                    if (tur == "yapildi") { val p = id.split("|"); val key = "${p[1]}|${p.getOrElse(2) { "" }}"; if (v.notBitti[key] == null) v.notBitti[key] = DOGRU }
+                    if (tur == "yapildi") {
+                        val p = id.split("|"); val key = "${p[1]}|${p.getOrElse(2) { "" }}"; if (v.notBitti[key] == null) v.notBitti[key] = DOGRU
+                        // Defter hatırlatmasıysa defterdeki not da "bitti" olur
+                        v.notlar.find { it.id == p[1] }?.defter?.let { D.tamamla(v, it, true, System.currentTimeMillis()) }
+                    }
                     continue
                 }
                 if (ornek(v, id).durum != "bekliyor") continue

@@ -1,0 +1,160 @@
+package net.iplan
+
+import java.util.Locale
+
+/** Defter: kategoriler, uzun notlar, maddeler, sabitleme, Silinenler kutusu, arama. Ekrandan bağımsız saf mantık. */
+object D {
+    const val GENEL = "genel"
+    const val SILINEN_GUN = 30
+    const val FOTO_SINIR = 30
+    val SIMGELER = listOf("📁", "📐", "📖", "🧪", "🌍", "🇬🇧", "💻", "🎨", "🎵", "⚽", "🏠", "💼", "💡", "❤️", "🛒", "✈️")
+    val RENKLER = listOf("#7c5cff", "#3b6cf6", "#1c9a5e", "#e39a0c", "#e0559b", "#e5484d", "#0ea5b7", "#6b7280")
+    private val TR = Locale("tr", "TR")
+    private const val GUN_MS = 24L * 3600_000L
+
+    private fun kimlik(on: String) = M.kimlik(on)
+
+    /** Genel kategorisi her zaman vardır ve en baştadır. */
+    fun kategoriler(v: Veri): List<DKategori> {
+        if (v.defter.none { it.id == GENEL }) v.defter.add(0, DKategori(GENEL, "Genel", "🗂️", "#6b7280"))
+        val g = v.defter.first { it.id == GENEL }
+        return listOf(g) + v.defter.filter { it.id != GENEL }
+    }
+    fun kategori(v: Veri, id: String): DKategori? = kategoriler(v).find { it.id == id }
+
+    fun kategoriEkle(v: Veri, ad: String, simge: String = "📁", renk: String = RENKLER[0]): DKategori? {
+        val a = ad.trim().take(40)
+        if (a.isEmpty()) return null
+        kategoriler(v)
+        v.defter.find { it.ad.equals(a, ignoreCase = true) }?.let { return it }
+        val k = DKategori(kimlik("k"), a, simge.ifEmpty { "📁" }, renk.ifEmpty { RENKLER[0] })
+        v.defter.add(k)
+        return k
+    }
+    fun kategoriDuzenle(v: Veri, id: String, ad: String, simge: String, renk: String): Boolean {
+        val k = kategori(v, id) ?: return false
+        val a = ad.trim().take(40)
+        if (a.isEmpty()) return false
+        k.ad = a; k.simge = simge.ifEmpty { k.simge }; k.renk = renk.ifEmpty { k.renk }
+        return true
+    }
+    /** Kategori silinince notları Genel'e taşınır, hiçbiri silinmez. Genel silinemez. */
+    fun kategoriSil(v: Veri, id: String): Int {
+        if (id == GENEL || kategori(v, id) == null) return -1
+        var n = 0
+        for (x in v.defterNotlar) if (x.kategori == id) { x.kategori = GENEL; n++ }
+        v.defter.removeAll { it.id == id }
+        return n
+    }
+
+    fun not(v: Veri, id: String): DNot? = v.defterNotlar.find { it.id == id }
+    fun notEkle(v: Veri, kategori: String, simdi: Long, baslik: String = "", yazi: String = ""): DNot {
+        val k = if (kategori(v, kategori) != null) kategori else GENEL
+        val n = DNot(id = kimlik("d"), kategori = k, baslik = baslik.trim().take(120), yazi = yazi, olusturma = simdi, guncelleme = simdi)
+        v.defterNotlar.add(n)
+        return n
+    }
+    /** Yazı değiştiyse kaydeder; değişmediyse güncelleme zamanı da değişmez. */
+    fun notYaz(v: Veri, id: String, baslik: String, yazi: String, simdi: Long): Boolean {
+        val n = not(v, id) ?: return false
+        val b = baslik.take(120)
+        if (n.baslik == b && n.yazi == yazi) return false
+        n.baslik = b; n.yazi = yazi; n.guncelleme = simdi
+        return true
+    }
+    fun bosMu(n: DNot) = n.baslik.isBlank() && n.yazi.isBlank() && n.maddeler.isEmpty() && n.fotolar.isEmpty()
+    fun tasi(v: Veri, id: String, kategori: String): Boolean {
+        val n = not(v, id) ?: return false
+        if (kategori(v, kategori) == null) return false
+        n.kategori = kategori; return true
+    }
+    fun sabitle(v: Veri, id: String): Boolean { val n = not(v, id) ?: return false; n.sabit = !n.sabit; return n.sabit }
+    fun tamamla(v: Veri, id: String, tamam: Boolean, simdi: Long) { not(v, id)?.let { it.tamam = tamam; it.guncelleme = simdi } }
+
+    // ---------- maddeler ----------
+    fun maddeEkle(v: Veri, id: String, yazi: String, simdi: Long): DMadde? {
+        val n = not(v, id) ?: return null
+        val y = yazi.trim().take(300)
+        if (y.isEmpty()) return null
+        val m = DMadde(kimlik("m"), y)
+        n.maddeler.add(m); n.guncelleme = simdi
+        return m
+    }
+    fun maddeIsaretle(v: Veri, id: String, mid: String, simdi: Long): Boolean {
+        val m = not(v, id)?.maddeler?.find { it.id == mid } ?: return false
+        m.tamam = !m.tamam; not(v, id)!!.guncelleme = simdi
+        return m.tamam
+    }
+    fun maddeYaz(v: Veri, id: String, mid: String, yazi: String, simdi: Long) {
+        val n = not(v, id) ?: return
+        val m = n.maddeler.find { it.id == mid } ?: return
+        val y = yazi.take(300)
+        if (y.isBlank()) n.maddeler.remove(m) else m.yazi = y
+        n.guncelleme = simdi
+    }
+    fun maddeSil(v: Veri, id: String, mid: String, simdi: Long) { not(v, id)?.let { n -> if (n.maddeler.removeAll { it.id == mid }) n.guncelleme = simdi } }
+    fun maddeSayisi(n: DNot): Pair<Int, Int> = n.maddeler.count { it.tamam } to n.maddeler.size
+
+    // ---------- fotoğraf adları (dosya işi ekranda) ----------
+    fun fotoEklenebilir(n: DNot) = n.fotolar.size < FOTO_SINIR
+    fun fotoEkle(v: Veri, id: String, dosya: String, simdi: Long): Boolean {
+        val n = not(v, id) ?: return false
+        if (!fotoEklenebilir(n) || dosya in n.fotolar) return false
+        n.fotolar.add(dosya); n.guncelleme = simdi; return true
+    }
+    fun fotoCikar(v: Veri, id: String, dosya: String, simdi: Long) { not(v, id)?.let { if (it.fotolar.remove(dosya)) it.guncelleme = simdi } }
+    /** Hiçbir notun (silinenler dahil) kullanmadığı fotoğraf dosyaları: güvenle silinebilir. */
+    fun sahipsizFotolar(v: Veri, dosyalar: Collection<String>): List<String> {
+        val kullanilan = v.defterNotlar.flatMap { it.fotolar }.toSet()
+        return dosyalar.filter { it !in kullanilan }
+    }
+
+    // ---------- listeler ----------
+    private fun canli(v: Veri) = v.defterNotlar.filter { it.silindi == null }
+    private val SIRA = compareByDescending<DNot> { it.sabit }.thenBy { it.tamam }.thenByDescending { it.guncelleme }
+    fun notlar(v: Veri, kategori: String): List<DNot> = canli(v).filter { it.kategori == kategori }.sortedWith(SIRA)
+    fun sayi(v: Veri, kategori: String) = canli(v).count { it.kategori == kategori }
+    fun toplam(v: Veri) = canli(v).size
+    fun sonNotlar(v: Veri, adet: Int = 5): List<DNot> = canli(v).sortedByDescending { it.guncelleme }.take(adet)
+
+    fun baslik(n: DNot): String = n.baslik.trim().ifEmpty { n.yazi.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(60) ?: if (n.fotolar.isNotEmpty()) "Fotoğraflı not" else "Adsız not" }
+    /** Liste satırındaki kısa önizleme: başlık yazıdan geliyorsa ilk satır atlanır. */
+    fun onizleme(n: DNot, uzunluk: Int = 90): String {
+        val satirlar = n.yazi.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val geri = if (n.baslik.isBlank()) satirlar.drop(1) else satirlar
+        val s = geri.joinToString(" ")
+        return if (s.length > uzunluk) s.take(uzunluk).trimEnd() + "…" else s
+    }
+
+    // ---------- Silinenler ----------
+    fun sil(v: Veri, id: String, simdi: Long): DNot? { val n = not(v, id) ?: return null; n.silindi = simdi; n.sabit = false; return n }
+    fun geriGetir(v: Veri, id: String): Boolean {
+        val n = not(v, id) ?: return false
+        if (n.silindi == null) return false
+        n.silindi = null
+        if (kategori(v, n.kategori) == null) n.kategori = GENEL
+        return true
+    }
+    fun silinenler(v: Veri): List<DNot> = v.defterNotlar.filter { it.silindi != null }.sortedByDescending { it.silindi }
+    fun kalanGun(n: DNot, simdi: Long): Int { val s = n.silindi ?: return SILINEN_GUN; return maxOf(0, SILINEN_GUN - ((simdi - s) / GUN_MS).toInt()) }
+    /** Hemen kalıcı sil. Dönen liste: silinecek fotoğraf dosyaları. */
+    fun kaliciSil(v: Veri, id: String): List<String> { val n = not(v, id) ?: return emptyList(); v.defterNotlar.remove(n); return n.fotolar.toList() }
+    /** 30 günü dolan silinenleri kalıcı siler. Dönen liste: silinecek fotoğraf dosyaları. */
+    fun temizle(v: Veri, simdi: Long): List<String> {
+        val eski = v.defterNotlar.filter { val s = it.silindi; s != null && simdi - s >= SILINEN_GUN * GUN_MS }
+        if (eski.isEmpty()) return emptyList()
+        v.defterNotlar.removeAll(eski.toSet())
+        return eski.flatMap { it.fotolar }
+    }
+
+    // ---------- arama ----------
+    fun kucuk(s: String) = s.lowercase(TR).replace('ı', 'i')
+    fun ara(v: Veri, sorgu: String): List<DNot> {
+        val parcalar = kucuk(sorgu).split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (parcalar.isEmpty()) return emptyList()
+        return canli(v).filter { n ->
+            val metin = kucuk(n.baslik + "\n" + n.yazi + "\n" + n.maddeler.joinToString("\n") { it.yazi } + "\n" + (kategori(v, n.kategori)?.ad ?: ""))
+            parcalar.all { metin.contains(it) }
+        }.sortedWith(SIRA)
+    }
+}

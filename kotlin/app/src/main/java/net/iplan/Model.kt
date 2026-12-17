@@ -116,6 +116,33 @@ data class Veri(
     var cihaz: String? = null,
     var verkiGizlilik: Boolean = false,
     var ozetGizli: String? = null,
+    /** Defter: kategoriler ve uzun notlar (fotoğraflar filesDir/defter/ klasöründe, burada yalnız dosya adları) */
+    var defter: MutableList<DKategori> = mutableListOf(),
+    var defterNotlar: MutableList<DNot> = mutableListOf(),
+)
+
+@Serializable
+data class DKategori(var id: String = "", var ad: String = "", var simge: String = "📁", var renk: String = "#7c5cff")
+
+@Serializable
+data class DMadde(var id: String = "", var yazi: String = "", var tamam: Boolean = false)
+
+@Serializable
+data class DNot(
+    var id: String = "",
+    var kategori: String = "genel",
+    var baslik: String = "",
+    var yazi: String = "",
+    var maddeler: MutableList<DMadde> = mutableListOf(),
+    var fotolar: MutableList<String> = mutableListOf(),
+    var sabit: Boolean = false,
+    var tamam: Boolean = false,
+    var olusturma: Long = 0,
+    var guncelleme: Long = 0,
+    /** Silinenler kutusuna atıldığı an (30 gün sonra kalıcı silinir) */
+    var silindi: Long? = null,
+    /** Bağlı takvim hatırlatmasının (Not) kimliği */
+    var hatirlatma: String? = null,
 )
 
 val JSON = Json {

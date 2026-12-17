@@ -16,6 +16,9 @@ data class Ayar(
     var eveDk: Int = 30,
     var gunlukSinir: Int = 3,
     var ozet: Boolean = true,
+    var sabah: String = "08:30",
+    var sabahAcik: Boolean = true,
+    var pazarDinlenme: Boolean = true,
 )
 
 @Serializable

@@ -25,8 +25,9 @@ object Bildirim {
         })
     }
 
-    private fun ac(c: Context, ekran: String, istek: Int): PendingIntent {
+    private fun ac(c: Context, ekran: String, istek: Int, gunsec: String? = null): PendingIntent {
         val i = Intent(c, AnaEkran::class.java).putExtra("ekran", ekran).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (gunsec != null) i.putExtra("gunsec", gunsec)
         return PendingIntent.getActivity(c, istek, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -49,12 +50,15 @@ object Bildirim {
         val simge = Icon.createWithResource(c, R.drawable.ic_bildirim)
         for (k in 0 until eylemler.length()) {
             val e = eylemler.getString(k)
-            val ad = when (e) { "yapildi" -> "Yaptım ✓"; "yarina" -> "Yarına aktar"; else -> e }
+            val tekIs = (a.optJSONArray("ids")?.length() ?: 0) == 1
+            val ad = when (e) { "yapildi" -> "Yaptım ✓"; "yarina" -> "Yarına aktar"; "bugune" -> if (tekIs) "Bugüne al ✓" else "Hepsini bugüne al"; "birak" -> "Aktarma ✕"; else -> e }
             val i = Intent(c, EylemAlici::class.java).setAction("net.iplan.EYLEM.$nid.$e").putExtra("tur", e).putExtra("ids", ids).putExtra("nid", nid)
             val p = PendingIntent.getBroadcast(c, nid * 7 + k + 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             b.addAction(Notification.Action.Builder(simge, ad, p).build())
         }
-        if (eylemler.length() > 0) b.addAction(Notification.Action.Builder(simge, "Gün seç", ac(c, "bugun", nid * 7 + 6)).build())
+        val idDizi = a.optJSONArray("ids") ?: JSONArray()
+        val tekId = if (idDizi.length() == 1) idDizi.optString(0).takeIf { !it.startsWith("not|") } else null
+        if (eylemler.length() > 0 && (tur != "sabah" || tekId != null)) b.addAction(Notification.Action.Builder(simge, "Gün seç 📅", ac(c, "bugun", nid * 7 + 6, tekId)).build())
         try { c.getSystemService(NotificationManager::class.java).notify(nid, b.build()) } catch (_: SecurityException) {}
     }
 
@@ -62,7 +66,7 @@ object Bildirim {
 
     fun tesekkur(c: Context, tur: String) {
         kanallar(c)
-        val metin = if (tur == "yapildi") "Harika, işaretledim ✅" else "Yarına aktardım ➡️"
+        val metin = when (tur) { "yapildi" -> "Harika, işaretledim ✅"; "bugune" -> "Bugüne aldım 📌"; "birak" -> "Tamam, aktarmadım"; else -> "Yarına aktardım ➡️" }
         val b = Notification.Builder(c, KANAL_OZET).setSmallIcon(R.drawable.ic_bildirim).setColor(Color.parseColor("#5A4BD8"))
             .setContentTitle(metin).setAutoCancel(true).setTimeoutAfter(4000)
         try { c.getSystemService(NotificationManager::class.java).notify(999002, b.build()) } catch (_: SecurityException) {}

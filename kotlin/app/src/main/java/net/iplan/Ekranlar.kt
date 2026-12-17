@@ -162,12 +162,20 @@ fun BugunSayfa() {
         Box(Modifier.clip(RoundedCornerShape(99.dp)).background(Color(0xFFFFF1E3)).padding(9.dp, 4.dp)) { Yazi("🔥 ${M.seri(v, d)}", 13.sp, K8, Color(0xFFC25B00)) }
     }
     val kal = if (durdu) emptyList() else M.kalanlar(v)
-    for (o in kal) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).kart(r, 20.dp).padding(16.dp, 14.dp, 12.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).clickable { isMenu(o) }) {
+    if (kal.size > 1) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Yazi("📌 Önceki günlerden ${kal.size} iş kaldı", 14.5.sp, K7, r.soluk, Modifier.weight(1f))
+        Dugme("Hepsini bugüne al", tam = false, kucuk = true) { Uyg.degistir("${kal.size} iş bugüne alındı") { for (o in kal) M.tasi(Uyg.v, o.id, d) } }
+    }
+    for (o in kal) Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).kart(r, 20.dp).padding(16.dp, 14.dp, 12.dp, 12.dp)) {
+        Column(Modifier.fillMaxWidth().clickable { isMenu(o) }) {
             Yazi("${planSimge(o)} ${M.isAdi(v, o)}", 16.sp, K7)
-            Yazi(if ((o.birikti ?: 1) > 1) "${o.birikti} gündür yapılmadı · en son ${gunAdi(o.asil)}" else "${gunAdi(o.asil)} kalmıştı", 13.5.sp, renk = r.soluk)
+            Yazi(if ((o.birikti ?: 1) > 1) "${o.birikti} gündür yapılmadı · en son ${gunAdi(o.asil)}" else "${gunAdi(o.asil)} kalmıştı · bugüne alayım mı?", 13.5.sp, renk = r.soluk)
         }
-        Box(Modifier.clip(RoundedCornerShape(12.dp)).background(r.markaZ).clickable { tasiIste(o, d) }.padding(12.dp, 10.dp)) { Yazi("Bugüne al", 14.sp, K8, r.marka) }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            UcDugme("✓ Bugüne al", r.yesil, Color.White, Modifier.weight(1.1f)) { tasiIste(o, d) }
+            UcDugme("✕ Aktarma", r.zemin2, r.soluk, Modifier.weight(1f)) { Uyg.degistir("Tamam, bu sefer aktarmadım") { M.birak(Uyg.v, o.id) } }
+            UcDugme("📅 Gün seç", r.markaZ, r.marka, Modifier.weight(1f)) { gunSec(o) }
+        }
     }
     if (durdu) Bos(if (v.ara?.neden == "hasta") "🤒" else "🏖️", if (v.ara?.neden == "hasta") "Bugün dinlen, iyileşmene bak" else "Ara verdin, keyfini çıkar", "Plan hatırlatmaları duruyor. Serin bozulmaz.")
     for (x in liste) key(x.anahtar) { Satir(x) }
@@ -246,7 +254,7 @@ fun HaftaSayfa() {
                     val ara = M.araMi(v, d)
                     if (ara) Yazi(if (v.ara?.neden == "hasta") "🤒 ara" else "⏸️ ara", 14.sp, K6, r.soluk, Modifier.align(Alignment.CenterVertically))
                     for (o in isler) Cip(o, d < b && o.durum == "bekliyor")
-                    if (isler.isEmpty() && !ara) Yazi(if (M.haftaGunu(d) == 6) "🌙 dinlenme" else "—", 14.sp, K6, r.soluk, Modifier.align(Alignment.CenterVertically))
+                    if (isler.isEmpty() && !ara) Yazi(if (M.dinlenme(Uyg.v, d)) "🌙 dinlenme" else "—", 14.sp, K6, r.soluk, Modifier.align(Alignment.CenterVertically))
                     if (notSay > 0) Box(Modifier.align(Alignment.CenterVertically)) { Etiket("🗒️ $notSay") }
                 }
             }

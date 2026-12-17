@@ -85,7 +85,7 @@ fun isMenu(o: Ornek) = Uyg.ac {
     if (!bitti) {
         Secenek("✅", "Yaptım") { Uyg.kapat(); Uyg.sonBiten = o.id; Uyg.degistir(kutlama()) { M.isaretle(v, o.id, "yapildi", b) } }
         if (g?.kisalmaz != true) Secenek("🌤️", "Kısa yaptım (5 dk)", "Yorgun günler için. Gün sayılır, serin bozulmaz.") { Uyg.kapat(); Uyg.degistir("Az da olsa yaptın, bu çok değerli 🌱") { M.isaretle(v, o.id, "kisa", b) } }
-        val y = M.yarin(if (o.tarih != null && o.tarih!! > b) o.tarih!! else b)
+        val y = M.yarin(if (o.tarih != null && o.tarih!! > b) o.tarih!! else b, v)
         Secenek("➡️", "Yarına aktar", gunAdi(y)) { Uyg.kapat(); tasiIste(o, y) }
         Secenek("📅", "Gün seç", "Önümüzdeki iki hafta") { gunSec(o) }
         if (o.tarih == null) Secenek("🕊️", "Bırak", "Bu işi listeden çıkar") { Uyg.kapat(); Uyg.degistir("İş bırakıldı") { M.birak(v, o.id) } }
@@ -137,7 +137,7 @@ fun notGunSec(n: Not, d: String) = Uyg.ac {
 
 fun aktarSec(x: Kalem) = Uyg.ac {
     val b = Uyg.bugun()
-    val y = if (x.tur == "is") M.yarin(b) else M.gunEkle(b, 1)
+    val y = if (x.tur == "is") M.yarin(b, Uyg.v) else M.gunEkle(b, 1)
     SheetBaslik("Ne zamana aktarayım?", x.ad())
     Secenek("➡️", gunAdi(y), "${M.kisaTarih(y)} ${M.GUNLER[M.haftaGunu(y)]}") {
         Uyg.kapat()

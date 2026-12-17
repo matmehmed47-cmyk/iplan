@@ -31,6 +31,8 @@ object M {
     fun bugun(): String = LocalDate.now().toString()
     fun simdiSaat(): String = saatStr(System.currentTimeMillis())
 
+    /** Pazar dinlenme günü mü? (Ayarlardan kapatılabilir; kapalıysa Pazar sıradan bir gündür.) */
+    fun dinlenme(v: Veri, d: String) = v.ayar.pazarDinlenme && haftaGunu(d) == 6
     val GUNLER = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
     val KISA = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
     val AYLAR = listOf("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
@@ -104,7 +106,7 @@ object M {
             if (d < p.baslangic) break
             val isler = gunIsleri(v, d).filter { it.planId == p.id && it.durum != "ara" && it.durum != "birakildi" }
             if (isler.any { bittiMi(it) }) { seri++; continue }
-            if (i == 0 || araMi(v, d) || haftaGunu(d) == 6 || durakta(p, d)) continue
+            if (i == 0 || araMi(v, d) || dinlenme(v, d) || durakta(p, d)) continue
             val kacti = isler.isNotEmpty() || v.ornekler.values.any { it.planId == p.id && it.asil == d && it.durum != "ara" }
             if (!kacti) continue
             break
@@ -214,7 +216,7 @@ object M {
         else { o.bitis = bugun; val t = o.tarih; if (t == null || t > bugun) o.tarih = bugun }
         return o
     }
-    fun yarin(bugun: String): String { val y = gunEkle(bugun, 1); return if (haftaGunu(y) == 6) gunEkle(y, 1) else y }
+    fun yarin(bugun: String, v: Veri? = null): String { val y = gunEkle(bugun, 1); return if (haftaGunu(y) == 6 && (v == null || v.ayar.pazarDinlenme)) gunEkle(y, 1) else y }
 
     data class Tasima(val dolu: Boolean, val yuk: Int = 0, val oneri: String? = null)
     fun tasimaKontrol(v: Veri, hedef: String, haricId: String?): Tasima {
@@ -224,7 +226,7 @@ object M {
         var i = 1
         while (i <= 14 && oneri == null) {
             val d = gunEkle(hedef, i); i++
-            if (haftaGunu(d) == 6 || araMi(v, d)) continue
+            if (dinlenme(v, d) || araMi(v, d)) continue
             if (gunIsleri(v, d).count { it.id != haricId } < v.ayar.gunlukSinir) oneri = d
         }
         return Tasima(true, yuk, oneri)
@@ -254,7 +256,7 @@ object M {
                 if (g != null) k.ad = g.ad
                 val aylik = g?.aylikSinir != null
                 if (durdu && !aylik) k.durum = "ara"
-                else if (haftaGunu(d) == 6 && k.asil == d && !aylik) k.durum = "birakildi"
+                else if (dinlenme(v, d) && k.asil == d && !aylik) k.durum = "birakildi"
                 else k.tarih = null
             }
             d = gunEkle(d, 1)
@@ -290,7 +292,7 @@ object M {
             if (d < v.olusturma) break
             if (girdiMi(v, d)) { seri++; continue }
             if (i == 0) continue
-            if (araMi(v, d) || haftaGunu(d) == 6) continue
+            if (araMi(v, d) || dinlenme(v, d)) continue
             val planli = gunIsleri(v, d).any { it.durum != "birakildi" && it.durum != "ara" } || v.ornekler.values.any { it.asil == d && it.durum != "ara" }
             if (!planli) continue
             break
@@ -306,7 +308,7 @@ object M {
             if (d > bugun) break
             if (araMi(v, d)) continue
             val g = girdiMi(v, d)
-            if (haftaGunu(d) == 6 && !g) continue
+            if (dinlenme(v, d) && !g) continue
             val planli = g || v.ornekler.values.any { it.asil == d && it.durum != "ara" } || v.planlar.any { p -> p.gorevler.any { sablonda(p, it, d) } }
             if (planli) gun++
             if (g) girdi++
@@ -386,7 +388,7 @@ object M {
                 val x = gunler[d]; val n = x?.top ?: 0
                 if (n > 0) { aktifGun++; haftaGunleri[haftaGunu(d)] += n; if (enDolu == null || n > enDolu.second) enDolu = d to n }
                 if (x != null && x.plan > 0) { seri++; if (seri > enUzunSeri) enUzunSeri = seri }
-                else if (!(d == bugun || araMi(v, d) || haftaGunu(d) == 6)) {
+                else if (!(d == bugun || araMi(v, d) || dinlenme(v, d))) {
                     val planli = gunIsleri(v, d).any { it.durum != "birakildi" && it.durum != "ara" } || v.ornekler.values.any { it.asil == d && it.durum != "ara" }
                     if (planli) seri = 0
                 }
@@ -453,12 +455,33 @@ object M {
         JSONObject().put("id", id).put("tur", tur).put("zaman", zaman).put("baslik", baslik).put("metin", metin)
             .put("ids", JSONArray(ids)).put("eylemler", JSONArray(eylemler)).apply { if (kosullu) put("kosullu", true) }
 
+    /** Sabah sorusu: önceki günden kalan işler. Tek işse üç düğme (Bugüne al / Aktarma / Gün seç), çoksa "Hepsini bugüne al". */
+    fun sabahAlarmi(v: Veri, d: String, zaman: Long, ids: List<String>): JSONObject? {
+        if (ids.isEmpty()) return null
+        val adlar = ids.map { isAdi(v, ornek(v, it)) }
+        val tek = ids.size == 1
+        val dun = gunEkle(d, -1)
+        val baslik = if (tek) (if (ornek(v, ids[0]).asil == dun) "Dün ${adlar[0]} kaldı 📌" else "${adlar[0]} hâlâ bekliyor 📌") else "Önceki günlerden ${ids.size} iş kaldı 📌"
+        val metin = if (tek) "Bugüne alayım mı? Planın değişmez, yalnız bu iş taşınır." else ozet(adlar) + ". Hepsini bugüne al ya da dokunup tek tek seç 👆"
+        return alarm(sayiId("sabah$d"), "sabah", zaman, baslik, metin, ids, if (tek) listOf("bugune", "birak") else listOf("bugune"), true)
+    }
+    /** Sabah sorulacak işler: bugün için şu anki kalanlar; sonraki günler için bir önceki günün bekleyen işleri. */
+    fun sabahIsleri(v: Veri, bugun: String, d: String): List<String> {
+        val i = gunFarki(bugun, d)
+        val ids = LinkedHashSet<String>()
+        if (i <= 1) kalanlar(v).forEach { ids += it.id }
+        val dun = gunEkle(d, -1)
+        if (i >= 1 && !araMi(v, dun) && !dinlenme(v, dun)) gunIsleri(v, dun).filter { it.durum == "bekliyor" }.forEach { ids += it.id }
+        return ids.toList()
+    }
+
     fun alarmlar(v: Veri, simdi: Long, gunSayisi: Int = 14): JSONArray {
         val out = mutableListOf<JSONObject>()
         val bugun = tarihMs(simdi)
         for (i in 0 until gunSayisi) {
             val d = gunEkle(bugun, i)
             val durdu = araMi(v, d)
+            if (v.ayar.sabahAcik && !durdu) sabahAlarmi(v, d, saatMs(d, v.ayar.sabah), sabahIsleri(v, bugun, d))?.let { out += it }
             val isler = if (durdu) emptyList() else gunIsleri(v, d).filter { it.durum == "bekliyor" }
             fun isSaati(o: Ornek) = gorev(v, o.planId, o.gorevId)?.saat
             val saatliIsler = isler.filter { isSaati(it) != null }
@@ -548,7 +571,9 @@ object M {
                 }
                 if (ornek(v, id).durum != "bekliyor") continue
                 if (tur == "yapildi") isaretle(v, id, "yapildi", gun)
-                else if (tur == "yarina") { val y = yarin(gun); val t = tasimaKontrol(v, y, id); tasi(v, id, if (t.dolu && t.oneri != null) t.oneri else y) }
+                else if (tur == "yarina") { val y = yarin(gun, v); val t = tasimaKontrol(v, y, id); tasi(v, id, if (t.dolu && t.oneri != null) t.oneri else y) }
+                else if (tur == "bugune") { if (ornek(v, id).tarih != gun) tasi(v, id, gun) }
+                else if (tur == "birak") birak(v, id)
             }
         }
     }

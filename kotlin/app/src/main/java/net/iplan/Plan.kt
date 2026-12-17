@@ -294,6 +294,9 @@ fun AyarlarSayfa() {
         Cizgi()
         AyarSatir("🌙", "Akşam", "\"Yaptın mı?\" sorusu") { SaatSec(v.ayar.aksam, kucuk = true) { s -> if (s != v.ayar.aksam) Uyg.degistir("Saat kaydedildi", false) { Uyg.v.ayar.aksam = s } } }
         Cizgi()
+        AnahtarSatir("📌 Sabah: dünden kalanlar", "Dün yapılmayan iş varsa sabah sorar: bugüne al, aktarma ya da gün seç", v.ayar.sabahAcik) { Uyg.degistir { Uyg.v.ayar.sabahAcik = !Uyg.v.ayar.sabahAcik } }
+        if (v.ayar.sabahAcik) AyarSatir("⏰", "Sabah saati", "Kalan işleri sorduğu saat") { SaatSec(v.ayar.sabah, kucuk = true) { s -> if (s != v.ayar.sabah) Uyg.degistir("Saat kaydedildi", false) { Uyg.v.ayar.sabah = s } } }
+        Cizgi()
         Column(Modifier.padding(vertical = 14.dp)) {
             Yazi("🏠 Eve geldim · kaç dakika sonra hatırlatayım?", 15.sp, K7, modifier = Modifier.padding(bottom = 10.dp))
             Secimler { listOf(15, 30, 45, 60).forEach { d -> Secim(v.ayar.eveDk == d, "$d dk") { Uyg.degistir { Uyg.v.ayar.eveDk = d } } } }
@@ -305,6 +308,8 @@ fun AyarlarSayfa() {
         }
         Cizgi()
         AnahtarSatir("📊 Pazar akşamı haftalık özet", "Saat 20:00'de", v.ayar.ozet) { Uyg.degistir { Uyg.v.ayar.ozet = !Uyg.v.ayar.ozet } }
+        Cizgi()
+        AnahtarSatir("🌙 Pazar dinlenme günü", if (v.ayar.pazarDinlenme) "Pazar yapılmayan iş borç olmaz, serin bozulmaz" else "Kapalı: Pazar da sıradan bir gün gibi sayılır", v.ayar.pazarDinlenme) { Uyg.degistir(if (Uyg.v.ayar.pazarDinlenme) "Pazar artık sıradan bir gün" else "Pazar yine dinlenme günü") { Uyg.v.ayar.pazarDinlenme = !Uyg.v.ayar.pazarDinlenme } }
     }
     KartBaslik("Genel")
     Kart(ic = PaddingValues(16.dp, 10.dp)) {

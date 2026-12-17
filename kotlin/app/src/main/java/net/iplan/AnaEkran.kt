@@ -363,12 +363,15 @@ class AnaEkran : ComponentActivity() {
         if (BuildConfig.DEBUG && i?.getBooleanExtra("demo", false) == true) { Uyg.demo(); Uyg.hikaye = null; Uyg.kapat() }
         val e = i?.getStringExtra("ekran")
         if (e != null && Uyg.v.kurulum) Uyg.git(if (e == "planlar") "plan" else e)
+        // Bildirimdeki "Gün seç": o iş için gün seçme ekranı açılır
+        i?.getStringExtra("gunsec")?.let { id -> i!!.removeExtra("gunsec"); if (Uyg.v.kurulum) { val o = M.ornek(Uyg.v, id); if (o.durum == "bekliyor") gunSec(o) } }
         if (BuildConfig.DEBUG) when (i?.getStringExtra("ac")) {
             "rapor" -> ayRaporu(Uyg.bugun().take(7))
             "ozet" -> hikayeAc(M.yilOzeti(Uyg.v, M.tarihOku(Uyg.bugun()).year, Uyg.bugun()), "yil")
             "ekle" -> ekleFormu(null, Uyg.bugun())
             "planform" -> planFormu(M.plan(Uyg.v, "oe"))
             "anahtar" -> anahtarFormu()
+            "sabah" -> { val b = Uyg.bugun(); M.sabahAlarmi(Uyg.v, b, System.currentTimeMillis(), M.sabahIsleri(Uyg.v, b, b))?.let { Bildirim.goster(this, it) } }
         }
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); ekranAc(intent) }

@@ -83,4 +83,82 @@ class MotorTest {
         assertTrue(M.gunIsleri(v, "2026-12-08").any { it.gorevId == "canli" }) // yeni gün (salı)
         assertTrue(M.gunIsleri(v, "2026-12-09").none { it.gorevId == "canli" })
     }
+
+    // ---------- dünden kalan işler: sabah sorusu, üç düğme, Pazar ayarı ----------
+    private fun sporVeri(): Veri = M.yeniVeri(pzt).also { v ->
+        v.kurulum = true; v.olusturma = pzt
+        M.planEkle(v, Plan(id = "spor", ad = "Spor", simge = "🏃", baslangic = pzt, gorevler = mutableListOf(Gorev(id = "yur", ad = "Yürüyüş", dk = 30, gunler = listOf(0, 1, 2, 3, 4, 5, 6)))), pzt)
+    }
+
+    @Test fun kalanIsBugunTasininCaPlanDegismez() {
+        val v = sporVeri()
+        v.sonKontrol = M.gunEkle(pzt, -1)
+        M.gunDonumu(v, "2026-12-08") // pazartesinin yürüyüşü yapılmadı
+        val kal = M.kalanlar(v)
+        assertEquals(1, kal.size)
+        val gorevlerOnce = M.plan(v, "spor")!!.gorevler.toString()
+        M.tasi(v, kal[0].id, "2026-12-10") // istediği güne (çarşamba)
+        assertEquals("2026-12-10", M.ornek(v, kal[0].id).tarih)
+        assertEquals(gorevlerOnce, M.plan(v, "spor")!!.gorevler.toString()) // plan aynı
+        assertEquals(1, M.gunIsleri(v, "2026-12-14").count { it.gorevId == "yur" }) // gelecek pazartesi yine yürüyüş
+        assertEquals(2, M.gunIsleri(v, "2026-12-10").count { it.gorevId == "yur" }) // çarşamba: kendi işi + taşınan
+    }
+
+    @Test fun sabahSorusu() {
+        val v = sporVeri()
+        val ids = M.sabahIsleri(v, pzt, "2026-12-08") // salı sabahı: pazartesinin bekleyen işi
+        assertEquals(listOf(M.ornekId("spor", "yur", pzt)), ids)
+        val a = M.sabahAlarmi(v, "2026-12-08", 0L, ids)!!
+        assertEquals("sabah", a.getString("tur"))
+        assertTrue(a.getString("baslik").contains("Yürüyüş"))
+        assertEquals("[\"bugune\",\"birak\"]", a.getJSONArray("eylemler").toString())
+        assertTrue(a.optBoolean("kosullu"))
+        val alarmlar = M.alarmlar(v, M.saatMs(pzt, "07:00"))
+        val sabahlar = (0 until alarmlar.length()).map { alarmlar.getJSONObject(it) }.filter { it.getString("tur") == "sabah" }
+        assertTrue(sabahlar.any { it.getLong("zaman") == M.saatMs("2026-12-08", "08:30") })
+        M.isaretle(v, M.ornekId("spor", "yur", pzt), "yapildi", pzt)
+        assertTrue(M.sabahIsleri(v, pzt, "2026-12-08").isEmpty()) // yapıldıysa sormaz
+        v.ayar.sabahAcik = false
+        val kapali = M.alarmlar(v, M.saatMs(pzt, "07:00"))
+        assertTrue((0 until kapali.length()).none { kapali.getJSONObject(it).getString("tur") == "sabah" })
+    }
+
+    @Test fun birdenFazlaKalanIcinHepsi() {
+        val v = sporVeri()
+        M.planEkle(v, Plan(id = "kit", ad = "Kitap", baslangic = pzt, gorevler = mutableListOf(Gorev(id = "oku", ad = "Okuma", gunler = listOf(0)))), pzt)
+        val ids = M.sabahIsleri(v, pzt, "2026-12-08")
+        assertEquals(2, ids.size)
+        val a = M.sabahAlarmi(v, "2026-12-08", 0L, ids)!!
+        assertEquals("[\"bugune\"]", a.getJSONArray("eylemler").toString())
+        assertTrue(a.getString("baslik").contains("2 iş"))
+    }
+
+    @Test fun bildirimdenBuguneAlVeAktarma() {
+        val v = sporVeri()
+        val id = M.ornekId("spor", "yur", pzt)
+        val z = M.saatMs("2026-12-08", "08:31")
+        M.olaylariUygula(v, """[{"tur":"bugune","ids":["$id"],"zaman":$z}]""")
+        assertEquals("2026-12-08", M.ornek(v, id).tarih)
+        val id2 = M.ornekId("spor", "yur", "2026-12-08")
+        M.olaylariUygula(v, """[{"tur":"birak","ids":["$id2"],"zaman":${M.saatMs("2026-12-09", "08:31")}}]""")
+        assertEquals("birakildi", M.ornek(v, id2).durum)
+        v.sonKontrol = M.gunEkle(pzt, -1)
+        M.gunDonumu(v, "2026-12-09")
+        assertTrue(M.kalanlar(v).none { it.id == id2 }) // aktarılmadı, kalanlara düşmez
+    }
+
+    @Test fun pazarDinlenmeAyari() {
+        val v = sporVeri()
+        v.sonKontrol = "2026-12-12"
+        M.gunDonumu(v, "2026-12-14") // pazar yapılmadı, açıkken borç olmaz
+        assertTrue(M.kalanlar(v).none { it.asil == "2026-12-13" })
+        assertEquals("2026-12-14", M.yarin("2026-12-12", v))
+        val w = sporVeri(); w.ayar.pazarDinlenme = false
+        w.sonKontrol = "2026-12-12"
+        M.gunDonumu(w, "2026-12-14") // kapalıyken pazar da sıradan gün
+        assertTrue(M.kalanlar(w).any { it.asil == "2026-12-13" })
+        assertEquals("2026-12-13", M.yarin("2026-12-12", w))
+        assertTrue(M.sabahIsleri(w, "2026-12-13", "2026-12-14").isNotEmpty())
+        assertTrue(M.sabahIsleri(v, "2026-12-13", "2026-12-14").isEmpty())
+    }
 }

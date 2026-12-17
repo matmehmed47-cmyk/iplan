@@ -156,4 +156,46 @@ class DefterTest {
         assertEquals("Satır 1\nSatır 2 \"tırnak\" ve ünlem!", D.not(geri, n.id)!!.yazi)
         assertTrue(D.not(geri, n.id)!!.sabit)
     }
+
+    @Test fun fotografliYedekZip() {
+        val gecici = java.nio.file.Files.createTempDirectory("yedek").toFile()
+        val kaynak = java.io.File(gecici, "kaynak").apply { mkdirs() }
+        val f1 = java.io.File(kaynak, "fa1.jpg").apply { writeBytes(ByteArray(300_000) { (it % 251).toByte() }) }
+        val f2 = java.io.File(kaynak, "fb2.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val v = veri()
+        val n = D.notEkle(v, "genel", t0, "Tahta")
+        D.fotoEkle(v, n.id, f1.name, t0); D.fotoEkle(v, n.id, f2.name, t0)
+        val zip = java.io.File(gecici, "y.zip")
+        zip.outputStream().use { Yedek.zipYaz(it, v.yazi(), listOf(f1, f2)) }
+        assertTrue(Yedek.zipMi(zip.readBytes().copyOf(2)))
+        assertFalse(Yedek.zipMi("{\"ayar\"".toByteArray()))
+        val hedef = java.io.File(gecici, "acik")
+        val json = zip.inputStream().use { Yedek.zipOku(it, hedef) }
+        assertNotNull(json)
+        val geri = veriOku(json!!)!!
+        assertEquals(listOf("fa1.jpg", "fb2.jpg"), D.not(geri, n.id)!!.fotolar)
+        assertTrue(f1.readBytes().contentEquals(java.io.File(hedef, "fa1.jpg").readBytes())) // fotoğraf bozulmadan geldi
+        assertTrue(f2.readBytes().contentEquals(java.io.File(hedef, "fb2.jpg").readBytes()))
+        gecici.deleteRecursively()
+    }
+
+    @Test fun zararliZipGirisleriAtlanir() {
+        val gecici = java.nio.file.Files.createTempDirectory("yedek2").toFile()
+        val zip = java.io.File(gecici, "k.zip")
+        java.util.zip.ZipOutputStream(zip.outputStream()).use { z ->
+            z.putNextEntry(java.util.zip.ZipEntry("veri.json")); z.write(M.yeniVeri("2026-12-17").yazi().toByteArray()); z.closeEntry()
+            z.putNextEntry(java.util.zip.ZipEntry("defter/../../kotu.jpg")); z.write(byteArrayOf(9)); z.closeEntry()
+            z.putNextEntry(java.util.zip.ZipEntry("defter/iyi.jpg")); z.write(byteArrayOf(7)); z.closeEntry()
+        }
+        val hedef = java.io.File(gecici, "acik")
+        assertNotNull(zip.inputStream().use { Yedek.zipOku(it, hedef) })
+        assertEquals(listOf("iyi.jpg"), hedef.list()!!.toList())
+        assertFalse(java.io.File(gecici, "kotu.jpg").exists())
+        assertNull(Yedek.guvenliAd("../a.jpg")); assertNull(Yedek.guvenliAd("..")); assertEquals("a-1.jpg", Yedek.guvenliAd("a-1.jpg"))
+        // veri.json'suz zip yedek sayılmaz
+        val bos = java.io.File(gecici, "b.zip")
+        java.util.zip.ZipOutputStream(bos.outputStream()).use { z -> z.putNextEntry(java.util.zip.ZipEntry("defter/x.jpg")); z.write(byteArrayOf(1)); z.closeEntry() }
+        assertNull(bos.inputStream().use { Yedek.zipOku(it, hedef) })
+        gecici.deleteRecursively()
+    }
 }

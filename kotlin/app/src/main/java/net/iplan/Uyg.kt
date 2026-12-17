@@ -54,6 +54,7 @@ object Uyg {
         if (veri.olusturma.isEmpty()) veri.olusturma = bugun()
         v = veri
         M.goceler(v, bugun())
+        if (!kurtarildi && !kayitKilit) try { DefterDosya.sahipsizTemizle(v) } catch (_: Exception) {}
         return kurtarildi
     }
 

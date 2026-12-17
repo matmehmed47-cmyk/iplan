@@ -19,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -56,6 +57,9 @@ object Ekran {
     fun disAc(u: String) { etkin?.ayarAc(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
     fun paylas(ad: String, metin: String) { etkin?.paylas(ad, metin) }
     fun dosyaSec() { etkin?.dosyaSec() }
+    fun fotoCek(id: String) { etkin?.fotoCek(id) }
+    fun fotoSec(id: String) { etkin?.fotoSec(id) }
+    fun yedekZip(ad: String, json: String, fotolar: List<File>) { etkin?.yedekZip(ad, json, fotolar) }
 }
 
 /** Bildirim izinleri: durum ve ayar ekranları. */
@@ -233,8 +237,9 @@ fun Uygulama() {
             if (gun != Uyg.bugun()) { gun = Uyg.bugun(); Uyg.tazele() } else if (Uyg.ekran == "ana") Uyg.yenile()
         }
     }
-    BackHandler(enabled = Uyg.hikaye != null || Uyg.tabaka != null || (v.kurulum && ekran != "ana")) {
+    BackHandler(enabled = Defter.goruntu != null || Uyg.hikaye != null || Uyg.tabaka != null || (v.kurulum && ekran != "ana")) {
         when {
+            Uyg.tabaka == null && Defter.goruntu != null -> Defter.goruntu = null
             Uyg.hikaye != null -> Uyg.hikaye = null
             Uyg.tabaka != null -> Uyg.kapat()
             else -> if (!Defter.geri()) Uyg.git("ana")
@@ -266,6 +271,7 @@ fun Uygulama() {
         Yudum(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (altMenu) 100.dp else 80.dp))
         val h = Uyg.hikaye
         AnimatedVisibility(h != null, enter = fadeIn(), exit = fadeOut()) { if (h != null) Hikaye(h.first, h.second) }
+        Defter.goruntu?.let { FotoGoster(it.first, it.second) }
     }
     val icerik = Uyg.tabaka
     if (icerik != null) {
@@ -325,6 +331,8 @@ class AnaEkran : ComponentActivity() {
     private var arkaZaman = 0L
     private val dosyaSecici = registerForActivityResult(ActivityResultContracts.GetContent()) { u ->
         if (u == null) return@registerForActivityResult
+        val bas = try { contentResolver.openInputStream(u)?.use { it.readNBytesUyumlu(2) } } catch (_: Exception) { null }
+        if (bas != null && Yedek.zipMi(bas)) { zipYedekOku(u); return@registerForActivityResult }
         // Yedek en çok 5 MB olabilir; daha büyüğü yedek değildir, belleği doldurup çökertmesin.
         val sinir = 5 * 1024 * 1024
         val b = try { contentResolver.openInputStream(u)?.use { it.readNBytesUyumlu(sinir + 1) } } catch (_: Exception) { null }
@@ -339,6 +347,59 @@ class AnaEkran : ComponentActivity() {
     private val sesPencere = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { s ->
         val metin = if (s.resultCode == RESULT_OK) s.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: "" else ""
         Verki.sesAra(metin); sesBitir(null)
+    }
+
+    // ---------- Defter fotoğrafları ----------
+    // Telefonun kendi kamerası çeker: iPlan'a kamera izni gerekmez. Bekleyen iş kaydedilir; telefon iPlan'ı kapatsa bile fotoğraf kaybolmaz.
+    private fun tercih() = getSharedPreferences("a", MODE_PRIVATE)
+    private val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { tamam ->
+        val p = tercih(); val id = p.getString("kameraNot", null); val yol = p.getString("kameraDosya", null)
+        p.edit().remove("kameraNot").remove("kameraDosya").apply()
+        if (id == null || yol == null) return@registerForActivityResult
+        val f = File(yol)
+        if (tamam && f.length() > 0) DefterDosya.ekle(id, listOf({ f.inputStream() })) { f.delete() } else f.delete()
+    }
+    private val galeri = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(D.FOTO_SINIR)) { liste ->
+        val p = tercih(); val id = p.getString("galeriNot", null); p.edit().remove("galeriNot").apply()
+        if (id == null || liste.isEmpty()) return@registerForActivityResult
+        DefterDosya.ekle(id, liste.map { u -> { contentResolver.openInputStream(u) } })
+    }
+    fun fotoCek(id: String) {
+        try {
+            val f = File(File(cacheDir, "kamera").apply { mkdirs() }, "c${System.currentTimeMillis()}.jpg")
+            tercih().edit().putString("kameraNot", id).putString("kameraDosya", f.path).commit()
+            kamera.launch(FileProvider.getUriForFile(this, "$packageName.dosya", f))
+        } catch (_: Exception) { tercih().edit().remove("kameraNot").remove("kameraDosya").apply(); Uyg.goster("Kamera açılamadı") }
+    }
+    fun fotoSec(id: String) {
+        try {
+            tercih().edit().putString("galeriNot", id).commit()
+            galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) { tercih().edit().remove("galeriNot").apply(); Uyg.goster("Galeri açılamadı") }
+    }
+    /** Fotoğraflı yedek: veriler + fotoğraflar tek .zip dosyasında. */
+    fun yedekZip(ad: String, json: String, fotolar: List<File>) {
+        Uyg.goster("Yedek hazırlanıyor…")
+        Thread {
+            val f = try { File(File(cacheDir, "paylas").apply { mkdirs() }, ad).also { z -> z.outputStream().use { Yedek.zipYaz(it, json, fotolar) } } } catch (_: Throwable) { null }
+            runOnUiThread {
+                if (f == null) { Uyg.goster("Yedek hazırlanamadı"); return@runOnUiThread }
+                try {
+                    val u = FileProvider.getUriForFile(this, "$packageName.dosya", f)
+                    val i = Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM, u)
+                        .putExtra(Intent.EXTRA_SUBJECT, "iPlan yedeği").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(i, "Yedeği nereye kaydedeyim?"))
+                } catch (_: Exception) { Uyg.goster("Paylaşılamadı") }
+            }
+        }.start()
+    }
+    private fun zipYedekOku(u: Uri) {
+        Uyg.goster("Yedek açılıyor…")
+        Thread {
+            val hedef = File(cacheDir, "yedek-foto")
+            val json = try { contentResolver.openInputStream(u)?.use { Yedek.zipOku(it, hedef) } } catch (_: Throwable) { null }
+            runOnUiThread { if (json == null) Uyg.goster("Bu dosya bir iPlan yedeği değil ya da bozuk") else yedekGeldi(json, hedef) }
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -377,9 +438,34 @@ class AnaEkran : ComponentActivity() {
             "ekle" -> ekleFormu(null, Uyg.bugun())
             "planform" -> planFormu(M.plan(Uyg.v, "oe"))
             "anahtar" -> anahtarFormu()
+            "ornekFoto" -> ornekFoto(i.getIntExtra("adet", 1))
+            "yedekDene" -> yedekDene()
             "sabah" -> { val b = Uyg.bugun(); M.sabahAlarmi(Uyg.v, b, System.currentTimeMillis(), M.sabahIsleri(Uyg.v, b, b))?.let { Bildirim.goster(this, it) } }
         }
     }
+    /** Yalnız deneme: tahta görünümlü bir fotoğraf üretir ve gerçek ekleme yolundan "Sayfa 75-76 ödevi" notuna ekler. */
+    private fun ornekFoto(adet: Int) {
+        val n = Uyg.v.defterNotlar.find { it.baslik.startsWith("Sayfa 75") } ?: return
+        val f = File(File(cacheDir, "kamera").apply { mkdirs() }, "ornek.jpg")
+        val bm = android.graphics.Bitmap.createBitmap(3000, 2000, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bm); c.drawColor(0xFF1E5631.toInt())
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = 230f }
+        c.drawText("Sayfa 75-76", 220f, 700f, p); c.drawText("1/2 + 1/4 = 3/4", 220f, 1250f, p)
+        f.outputStream().use { bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it) }; bm.recycle()
+        DefterDosya.ekle(n.id, List(adet) { { f.inputStream() } })
+    }
+    /** Yalnız deneme: fotoğraflı yedeği yazar, geri açar, sonucu ekranda söyler. */
+    private fun yedekDene() = Thread {
+        val fot = DefterDosya.yedekFotolari(Uyg.v)
+        val z = File(cacheDir, "deneme.zip"); z.outputStream().use { Yedek.zipYaz(it, Uyg.v.yazi(), fot) }
+        val h = File(cacheDir, "deneme-acik"); val json = z.inputStream().use { Yedek.zipOku(it, h) }
+        val tamam = json != null && veriOku(json) != null
+        val acilan = h.listFiles()?.toList() ?: emptyList()
+        val kenar = acilan.maxOfOrNull { DefterDosya.kenar(it) } ?: 0
+        val ort = if (acilan.isEmpty()) 0 else acilan.sumOf { it.length() } / acilan.size / 1024
+        runOnUiThread { Uyg.goster("Yedek denemesi: ${if (tamam) "veri tamam" else "veri YOK"} · ${acilan.size} fotoğraf · kenar $kenar · ortalama $ort KB") }
+    }.start()
+
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); ekranAc(intent) }
 
     override fun onResume() {

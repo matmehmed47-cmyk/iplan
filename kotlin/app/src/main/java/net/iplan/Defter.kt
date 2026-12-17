@@ -160,3 +160,49 @@ object D {
         }.sortedWith(SIRA)
     }
 }
+
+/** Fotoğraflı yedek: tek .zip dosyası (veri.json + defter/ fotoğrafları). Saf Java, testle denenir. */
+object Yedek {
+    const val VERI = "veri.json"
+    const val KLASOR = "defter/"
+    private val AD = Regex("^[A-Za-z0-9._-]{1,80}$")
+    /** Zip içindeki dosya adı güvenli mi (klasör dışına yazamasın). */
+    fun guvenliAd(s: String): String? = s.takeIf { AD.matches(it) && it != "." && it != ".." }
+    fun zipMi(bas: ByteArray) = bas.size >= 2 && bas[0] == 'P'.code.toByte() && bas[1] == 'K'.code.toByte()
+
+    fun zipYaz(out: java.io.OutputStream, json: String, fotolar: List<java.io.File>) {
+        java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(out)).use { z ->
+            z.setLevel(1) // fotoğraflar zaten sıkıştırılmış
+            z.putNextEntry(java.util.zip.ZipEntry(VERI)); z.write(json.toByteArray(Charsets.UTF_8)); z.closeEntry()
+            for (f in fotolar) {
+                if (!f.isFile || guvenliAd(f.name) == null) continue
+                z.putNextEntry(java.util.zip.ZipEntry(KLASOR + f.name)); f.inputStream().use { it.copyTo(z) }; z.closeEntry()
+            }
+        }
+    }
+
+    /** veri.json metnini döner, fotoğrafları hedef klasöre yazar. Bozuk, çok büyük ya da veri.json'suz dosyada null. */
+    fun zipOku(inp: java.io.InputStream, hedef: java.io.File, jsonSinir: Int = 5 shl 20, toplamSinir: Long = 400L shl 20): String? {
+        hedef.deleteRecursively(); hedef.mkdirs()
+        var json: String? = null
+        var toplam = 0L
+        val buf = ByteArray(64 shl 10)
+        java.util.zip.ZipInputStream(java.io.BufferedInputStream(inp)).use { z ->
+            while (true) {
+                val e = z.nextEntry ?: break
+                if (e.isDirectory) continue
+                if (e.name == VERI) {
+                    val o = java.io.ByteArrayOutputStream()
+                    while (true) { val n = z.read(buf); if (n < 0) break; if (o.size() + n > jsonSinir) return null; o.write(buf, 0, n) }
+                    json = String(o.toByteArray(), Charsets.UTF_8)
+                } else if (e.name.startsWith(KLASOR)) {
+                    val ad = guvenliAd(e.name.removePrefix(KLASOR)) ?: continue
+                    java.io.File(hedef, ad).outputStream().use { o ->
+                        while (true) { val n = z.read(buf); if (n < 0) break; toplam += n; if (toplam > toplamSinir) return null; o.write(buf, 0, n) }
+                    }
+                }
+            }
+        }
+        return json
+    }
+}

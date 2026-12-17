@@ -1,6 +1,9 @@
 package net.iplan
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +21,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -26,7 +34,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Defter ekranlarının gezinme ve kayıt durumu. */
 object Defter {
@@ -37,6 +47,8 @@ object Defter {
     /** Yazı belleğe işlendi, diske yazılması bekleniyor (yazarken her harfte değil, durunca kaydedilir). */
     var bekleyen = false
     var degisim by mutableIntStateOf(0)
+    /** Tam ekran açık fotoğraf: not kimliği ve sırası */
+    var goruntu by mutableStateOf<Pair<String, Int>?>(null)
 
     fun simdi() = System.currentTimeMillis()
     fun degisti() { bekleyen = true; degisim++ }
@@ -335,6 +347,7 @@ fun DefterNotSayfa(modifier: Modifier) {
                 keyboardActions = KeyboardActions(onNext = { try { odak.requestFocus() } catch (_: Exception) {} }),
                 decorationBox = { ic -> Box { if (baslik.isEmpty()) Yazi("Başlık", 24.sp, K8, r.soluk); ic() } })
             if (n.tamam) Box(Modifier.padding(bottom = 10.dp)) { Etiket("✓ Tamamlandı", r.yesilZ, r.yesil) }
+            FotoIzgara(n)
             BasicTextField(yazi, { yazi = it; yaz() }, Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(odak),
                 textStyle = TextStyle(fontSize = 17.sp, color = r.yazi, lineHeight = 25.sp), cursorBrush = SolidColor(r.marka),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -344,6 +357,7 @@ fun DefterNotSayfa(modifier: Modifier) {
         }
         Row(Modifier.fillMaxWidth().background(r.kart).navigationBarsPadding().imePadding().padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            AracDugme("📷", "Foto") { fotoMenu(n) }
             AracDugme("☑", "Madde", maddeEkle) { maddeEkle = true }
             AracDugme("📌", if (n.sabit) "Sabit" else "Sabitle", n.sabit) {
                 Uyg.degistir(if (n.sabit) "Sabitleme kaldırıldı" else "📌 Sabitlendi, listede en üstte durur") { D.sabitle(Uyg.v, id) }
@@ -360,7 +374,7 @@ fun DefterNotSayfa(modifier: Modifier) {
 @Composable
 fun AracDugme(simge: String, ad: String, secili: Boolean = false, fn: () -> Unit) {
     val r = rk
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (secili) r.markaZ else Color.Transparent).clickable(onClick = fn).padding(horizontal = 12.dp, vertical = 5.dp),
+    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(if (secili) r.markaZ else Color.Transparent).clickable(onClick = fn).padding(horizontal = 9.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Yazi(simge, 20.sp); Yazi(ad, 12.sp, K7, if (secili) r.marka else r.soluk, tekSatir = true)
     }
@@ -435,8 +449,174 @@ fun tasiSec(n: DNot) = Uyg.ac {
     }
 }
 
-/** Defter fotoğraf dosyaları (filesDir/defter). Fotoğraf ekleme 3. adımda; şimdilik yalnız silme. */
+/** Defter fotoğraf dosyaları: yalnız iPlan'ın kendi klasöründe (filesDir/defter), galeriye karışmaz. */
 object DefterDosya {
+    private const val EN = 1600 // en uzun kenar: tahtadaki yazı net, dosya ~300 KB
     fun klasor() = java.io.File(Uyg.baglam.filesDir, "defter").apply { mkdirs() }
-    fun sil(adlar: List<String>) { for (a in adlar) try { java.io.File(klasor(), a).delete() } catch (_: Exception) {} }
+    fun sil(adlar: List<String>) { for (a in adlar) try { java.io.File(klasor(), a).delete(); onbellekSil(a) } catch (_: Exception) {} }
+    fun yedekFotolari(v: Veri): List<java.io.File> = v.defterNotlar.flatMap { it.fotolar }.distinct().map { java.io.File(klasor(), it) }.filter { it.isFile }
+    /** Hiçbir notun kullanmadığı, 1 saatten eski dosyaları siler (yalnız açılışta). */
+    fun sahipsizTemizle(v: Veri) {
+        val k = klasor(); val adlar = k.list()?.toList() ?: return
+        val sinir = System.currentTimeMillis() - 3_600_000
+        sil(D.sahipsizFotolar(v, adlar).filter { java.io.File(k, it).lastModified() < sinir })
+    }
+
+    /** Fotoğrafları arka planda küçültüp nota ekler. kaynaklar: her biri dosyayı yeniden açan bir işlev. */
+    fun ekle(id: String, kaynaklar: List<() -> java.io.InputStream?>, sonra: () -> Unit = {}) {
+        Uyg.goster(if (kaynaklar.size > 1) "${kaynaklar.size} fotoğraf ekleniyor…" else "Fotoğraf ekleniyor…")
+        Thread {
+            val adlar = mutableListOf<String>(); var bozuk = 0
+            for (k in kaynaklar) { val a = try { kucult(k) } catch (_: Throwable) { null }; if (a != null) adlar += a else bozuk++ }
+            try { sonra() } catch (_: Exception) {}
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (D.not(Uyg.v, id) == null) { sil(adlar); Uyg.goster("Not bulunamadı, fotoğraf eklenmedi"); return@post }
+                val t = System.currentTimeMillis()
+                var eklenen = listOf<String>()
+                Uyg.degistir(null, false) { eklenen = adlar.filter { D.fotoEkle(Uyg.v, id, it, t) } }
+                sil(adlar - eklenen.toSet())
+                if (Uyg.ekran != "defterNot" || Defter.notId != id) Defter.notAc(id)
+                Uyg.goster(when {
+                    eklenen.isEmpty() && bozuk > 0 -> "Fotoğraf açılamadı"
+                    eklenen.isEmpty() -> "Bu not dolu (en fazla ${D.FOTO_SINIR} fotoğraf)"
+                    eklenen.size < adlar.size -> "${eklenen.size} fotoğraf eklendi, not doldu (en fazla ${D.FOTO_SINIR})"
+                    eklenen.size == 1 -> "Fotoğraf eklendi 📷"
+                    else -> "${eklenen.size} fotoğraf eklendi 📷"
+                })
+            }
+        }.start()
+    }
+
+    /** Fotoğrafı doğru yöne çevirir, en uzun kenarı 1600 piksele indirir, JPEG olarak kaydeder. Dosya adını döner. */
+    private fun kucult(ac: () -> java.io.InputStream?): String? {
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        (ac() ?: return null).use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var s = 1
+        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= EN) s *= 2
+        val ham = (ac() ?: return null).use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) } ?: return null
+        val yon = try { (ac() ?: return null).use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) } } catch (_: Exception) { 1 }
+        val m = android.graphics.Matrix()
+        val oran = minOf(1f, EN.toFloat() / maxOf(ham.width, ham.height))
+        if (oran < 1f) m.postScale(oran, oran)
+        when (yon) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+        }
+        val bm = if (m.isIdentity) ham else android.graphics.Bitmap.createBitmap(ham, 0, 0, ham.width, ham.height, m, true).also { if (it !== ham) ham.recycle() }
+        val ad = "f" + java.lang.Long.toString(System.currentTimeMillis(), 36) + (1000..9999).random() + ".jpg"
+        java.io.FileOutputStream(java.io.File(klasor(), ad)).use { bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }
+        bm.recycle()
+        return ad
+    }
+
+    // ---------- gösterim ----------
+    private val onbellek = object : android.util.LruCache<String, androidx.compose.ui.graphics.ImageBitmap>(24 shl 20) {
+        override fun sizeOf(k: String, v: androidx.compose.ui.graphics.ImageBitmap) = v.width * v.height * 4
+    }
+    private fun onbellekSil(ad: String) { for (k in onbellek.snapshot().keys) if (k.startsWith("$ad@")) onbellek.remove(k) }
+    fun onbellekte(ad: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? = onbellek.get("$ad@$px")
+    /** px: istenen en kısa kenar (küçük kare için ~360, tam ekran için 2000). */
+    fun resim(ad: String, px: Int): androidx.compose.ui.graphics.ImageBitmap? {
+        onbellek.get("$ad@$px")?.let { return it }
+        val f = java.io.File(klasor(), ad); if (!f.isFile) return null
+        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(f.path, o)
+        var s = 1
+        while (minOf(o.outWidth, o.outHeight) / (s * 2) >= px) s *= 2
+        val b = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) ?: return null
+        return b.asImageBitmap().also { onbellek.put("$ad@$px", it) }
+    }
+    fun kenar(f: java.io.File): Int { val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }; android.graphics.BitmapFactory.decodeFile(f.path, o); return maxOf(o.outWidth, o.outHeight) }
+}
+
+@Composable
+fun FotoIzgara(n: DNot) {
+    Uyg.surum
+    val liste = n.fotolar.toList()
+    if (liste.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((satir, parca) in liste.chunked(3).withIndex()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((j, ad) in parca.withIndex()) {
+                val sira = satir * 3 + j
+                key(ad) { FotoKare(ad, "Fotoğraf ${sira + 1}", Modifier.weight(1f).aspectRatio(1f)) { Defter.goruntu = n.id to sira } }
+            }
+            repeat(3 - parca.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+fun FotoKare(ad: String, aciklama: String, m: Modifier, fn: () -> Unit) {
+    val r = rk
+    val bm by produceState(DefterDosya.onbellekte(ad, 360), ad) {
+        if (value == null) value = withContext(Dispatchers.IO) { try { DefterDosya.resim(ad, 360) } catch (_: Throwable) { null } }
+    }
+    Box(m.clip(RoundedCornerShape(14.dp)).background(r.zemin2).clickable(onClick = fn), contentAlignment = Alignment.Center) {
+        val b = bm
+        if (b != null) Image(b, aciklama, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Yazi("📷", 22.sp)
+    }
+}
+
+/** Tam ekran fotoğraf: iki parmakla ya da çift dokunuşla büyütülür, oklarla geçilir. */
+@Composable
+fun FotoGoster(id: String, i0: Int) {
+    Uyg.surum
+    val n = D.not(Uyg.v, id)
+    if (n == null || n.fotolar.isEmpty()) { LaunchedEffect(Unit) { Defter.goruntu = null }; return }
+    val i = i0.coerceIn(0, n.fotolar.size - 1)
+    val ad = n.fotolar[i]
+    var olcek by remember(ad) { mutableFloatStateOf(1f) }
+    var kay by remember(ad) { mutableStateOf(Offset.Zero) }
+    val bm by produceState(DefterDosya.onbellekte(ad, 2000), ad) {
+        if (value == null) value = withContext(Dispatchers.IO) { try { DefterDosya.resim(ad, 2000) } catch (_: Throwable) { null } }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)
+        .pointerInput(ad) { detectTransformGestures { _, pan, zoom, _ -> olcek = (olcek * zoom).coerceIn(1f, 6f); kay = if (olcek <= 1f) Offset.Zero else kay + pan } }
+        .pointerInput(ad) { detectTapGestures(onDoubleTap = { olcek = if (olcek > 1f) 1f else 2.5f; kay = Offset.Zero }) }) {
+        val b = bm
+        if (b != null) Image(b, "Büyük fotoğraf ${i + 1}", Modifier.fillMaxSize().graphicsLayer { scaleX = olcek; scaleY = olcek; translationX = kay.x; translationY = kay.y },
+            contentScale = ContentScale.Fit)
+        Row(Modifier.fillMaxWidth().background(Color(0x66000000)).statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Daire("✕") { Defter.goruntu = null }
+            Yazi("${i + 1} / ${n.fotolar.size}", 16.sp, K8, Color.White, Modifier.weight(1f), ortala = true)
+            Daire("🗑️") { fotoSilSor(id, ad) }
+        }
+        if (n.fotolar.size > 1) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+            Daire("‹", i > 0) { Defter.goruntu = id to i - 1 }
+            Daire("›", i < n.fotolar.size - 1) { Defter.goruntu = id to i + 1 }
+        }
+    }
+}
+
+@Composable
+fun Daire(yazi: String, etkin: Boolean = true, fn: () -> Unit) =
+    Box(Modifier.size(52.dp).alpha(if (etkin) 1f else .3f).clip(CircleShape).background(Color(0x55FFFFFF)).clickable(enabled = etkin, onClick = fn), contentAlignment = Alignment.Center) {
+        Yazi(yazi, 22.sp, K8, Color.White)
+    }
+
+fun fotoSilSor(id: String, ad: String) = Uyg.ac {
+    SheetBaslik("Fotoğraf silinsin mi?", "Bu fotoğraf nottan ve telefondan silinir. Geri alınamaz.")
+    Dugme("Evet, sil", tur = Tur.TEHLIKE) {
+        Uyg.kapat()
+        Uyg.degistir("Fotoğraf silindi", geriAlinir = false) { D.fotoCikar(Uyg.v, id, ad, Defter.simdi()) }
+        DefterDosya.sil(listOf(ad))
+        val kalan = D.not(Uyg.v, id)?.fotolar?.size ?: 0
+        Defter.goruntu = if (kalan == 0) null else id to minOf(Defter.goruntu?.second ?: 0, kalan - 1)
+    }
+    Spacer(Modifier.height(10.dp))
+    Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
+}
+
+fun fotoMenu(n: DNot) = Uyg.ac {
+    val kalan = D.FOTO_SINIR - n.fotolar.size
+    SheetBaslik("Fotoğraf ekle", "Bu notta ${n.fotolar.size} fotoğraf var (en fazla ${D.FOTO_SINIR}).")
+    if (kalan <= 0) Rehber("Bu not doldu. Yeni fotoğraflar için yeni bir not aç.")
+    else {
+        Secenek("📷", "Fotoğraf çek", "Tahtayı, defteri, kitabı çek") { Uyg.kapat(); Ekran.fotoCek(n.id) }
+        Secenek("🖼️", "Galeriden seç", "Birden fazla seçebilirsin") { Uyg.kapat(); Ekran.fotoSec(n.id) }
+    }
 }

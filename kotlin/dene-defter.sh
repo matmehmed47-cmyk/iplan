@@ -106,3 +106,74 @@ yaz "=== 11. Uzun not sayfası ==="
 ac --es ekran defter
 tikla "Matematik"; tikla "Kesirler konu özeti"; cek d10-uzun-not 1
 varK "Kural 6" "uzun yazının tamamı sayfada"
+
+yaz "=== 12. Fotoğraf ekleme (tahta fotoğrafı, gerçek ekleme yolu) ==="
+ac --es ac ornekFoto; sleep 3; cek f1-foto-eklendi 1
+varK "Fotoğraf eklendi" "fotoğraf eklendi mesajı"
+varK "Fotoğraf 1" "fotoğraf notun içinde küçük kare olarak görünüyor"
+varK "Sayfa 75-76 ödevi" "fotoğraf doğru nota eklendi"
+
+yaz "=== 13. Tam ekran fotoğraf ==="
+tikla "Fotoğraf 1"; cek f2-tam-ekran 1
+varK "1 / 1" "fotoğraf tam ekran açıldı (1 / 1)"
+k=$(bul "Büyük fotoğraf 1") && { adb shell input tap $k; adb shell input tap $k; sleep 1.5; }
+cek f2b-buyutuldu 0
+adb shell input keyevent 4; sleep 1.5
+varK "Sayfa 75-76 ödevi" "geri tuşu tam ekranı kapattı, not sayfasına döndü"
+
+yaz "=== 14. Foto menüsü ==="
+tikla "Foto" tam; cek f3-foto-menu 1
+varK "Fotoğraf çek" "menüde 'Fotoğraf çek'"
+varK "Galeriden seç" "menüde 'Galeriden seç'"
+
+yaz "=== 15. Galeriden seçme (gerçek seçici) ==="
+adb shell screencap -p /sdcard/Pictures/galeri-deneme.png
+adb shell content call --uri content://media --method scan_volume --arg external_primary >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/galeri-deneme.png >/dev/null 2>&1; sleep 3
+tikla "Galeriden seç"; sleep 3; cek f4-galeri 0
+dok; cp ekranlar/u.xml ekranlar/galeri-u.xml
+k=$(python3 kotlin/ui.py ekranlar/u.xml "Photo taken" ) || k=$(python3 kotlin/ui.py ekranlar/u.xml "Photo") || k=""
+if [ -n "$k" ]; then adb shell input tap $k; sleep 1.5; cek f4b-galeri-secildi 0; tikla "Add" || tikla "Ekle" || tikla "Done"; sleep 4; cek f4c-galeri-sonra 1
+  varK "Fotoğraf 2" "galeriden seçilen fotoğraf nota eklendi"
+else yaz "⚠️ galeri seçicisinde fotoğraf bulunamadı (ekran f4-galeri.png)"; adb shell input keyevent 4; sleep 1; fi
+
+yaz "=== 16. Kamera (sanal telefonun kamerası) ==="
+ac --es ekran defter; tikla "Matematik"; tikla "Sayfa 75-76 ödevi"; sleep 1
+tikla "Foto" tam; tikla "Fotoğraf çek"; sleep 5; cek f5-kamera 0
+dok; cp ekranlar/u.xml ekranlar/kamera-u.xml
+adb shell input keyevent 27; sleep 3
+k=$(bul "Shutter") && { adb shell input tap $k; sleep 3; }
+cek f5b-kamera-cekti 0
+for a in "Done" "OK" "Tamam"; do k=$(bul "$a") && { adb shell input tap $k; break; }; done
+dok; k=$(python3 kotlin/ui.py ekranlar/u.xml "done" ) && adb shell input tap $k
+sleep 5; cek f5c-kamera-sonra 1
+if bul "Fotoğraf eklendi" >/dev/null || bul "Fotoğraf 1" >/dev/null; then yaz "✅ kameradan çekilen fotoğraf nota eklendi"; else yaz "⚠️ sanal telefonun kamerası denenemedi (ekran f5-kamera.png) — telefonunda denenecek"; fi
+
+yaz "=== 17. Fotoğraf sınırı (31 fotoğraf denemesi) ==="
+ac --es ac ornekFoto --ei adet 31
+if bekle "not doldu" 40; then yaz "✅ 31 fotoğraftan 30'u eklendi, 'not doldu' dedi"; else yaz "❌ fotoğraf sınırı mesajı görünmedi"; fi
+cek f6-30-foto 0
+tikla "Foto" tam; varK "Bu not doldu" "30 fotoğraftan sonra menü 'not doldu' diyor"
+adb shell input keyevent 4; sleep 1
+
+yaz "=== 18. Fotoğraflı yedek ==="
+adb shell am start -W -n $Q --es ac yedekDene >/dev/null
+if bekle "veri tamam · 30 fotoğraf" 20; then yaz "✅ yedek dosyası veriyi ve 30 fotoğrafı taşıyor, geri açılıyor"; else yaz "❌ yedek denemesi"; fi
+cek f7-yedek 0
+dok; python3 - <<'PY' | tee -a $SONUC
+import re
+s=open("ekranlar/u.xml",encoding="utf-8").read()
+m=re.search(r"kenar (\d+) · ortalama (\d+) KB",s)
+if m:
+    k,kb=map(int,m.groups())
+    print(("✅" if k<=1600 else "❌")+f" fotoğraf küçültüldü: en uzun kenar {k} piksel (sınır 1600)")
+    print(("✅" if kb<=600 else "❌")+f" fotoğraf başına ortalama {kb} KB")
+else: print("❌ boyut bilgisi okunamadı")
+PY
+
+yaz "=== 19. Fotoğraf silme ==="
+adb shell am start -W -n $Q --es ekran defterNot >/dev/null; sleep 2
+tikla "Fotoğraf 1"; tikla "🗑️" tam; cek f8-foto-sil 1
+varK "Fotoğraf silinsin mi?" "silmeden önce soruyor"
+tikla "Evet, sil"; varK "1 / 29" "fotoğraf silindi, 29 kaldı"
+cek f8b-silindi 0

@@ -363,18 +363,28 @@ fun sorunBildir() {
 }
 
 fun yedekAl() {
-    Ekran.paylas("iplan-yedek-${Uyg.bugun()}.json", Uyg.v.yazi(true))
+    val fotolar = DefterDosya.yedekFotolari(Uyg.v)
+    // Fotoğraf varsa veriler ve fotoğraflar tek .zip dosyasında; yoksa eskisi gibi .json
+    if (fotolar.isEmpty()) Ekran.paylas("iplan-yedek-${Uyg.bugun()}.json", Uyg.v.yazi(true))
+    else Ekran.yedekZip("iplan-yedek-${Uyg.bugun()}.zip", Uyg.v.yazi(true), fotolar)
     Uyg.degistir("Yedek hazır. Kendine WhatsApp'tan ya da Drive'a gönder.", false) { Uyg.v.sonYedek = Uyg.bugun() }
 }
 
 /** Seçilen yedek dosyası: önce sor, sonra yükle (geri alınabilir). */
-fun yedekGeldi(s: String) {
+fun yedekGeldi(s: String, fotoKlasor: java.io.File? = null) {
     val y = veriOku(s)
     if (y == null) { Uyg.goster("Bu dosya bir iPlan yedeği değil"); return }
+    val dn = y.defterNotlar.count { it.silindi == null }
+    val foto = fotoKlasor?.list()?.size ?: 0
     Uyg.ac {
-        SheetBaslik("Yedek yüklensin mi?", "${y.planlar.size} plan ve ${y.notlar.size} not var. Şu anki verilerin yerine geçer.")
+        SheetBaslik("Yedek yüklensin mi?", "${y.planlar.size} plan, ${y.notlar.size} hatırlatma" +
+            (if (dn > 0) ", $dn defter notu" else "") + (if (foto > 0) " ve $foto fotoğraf" else "") + " var. Şu anki verilerin yerine geçer.")
         Dugme("Evet, yükle") {
             Uyg.kapat()
+            if (fotoKlasor != null) try {
+                fotoKlasor.listFiles()?.forEach { it.copyTo(java.io.File(DefterDosya.klasor(), it.name), overwrite = true) }
+                fotoKlasor.deleteRecursively()
+            } catch (_: Exception) {}
             Uyg.degistir("Yedek yüklendi") {
                 y.kurulum = true
                 if (y.olusturma.isEmpty()) y.olusturma = Uyg.bugun()

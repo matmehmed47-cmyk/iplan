@@ -28,7 +28,7 @@ object Verki {
     private val SAAT_RE = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
     private val GUN_KISA = M.KISA
     private val TUR_AD = mapOf("ekle" to "ekleme", "notDegistir" to "değiştirme", "sil" to "silme", "aktar" to "taşıma", "isaretle" to "işaretleme",
-        "planGorev" to "plan işi", "plan" to "plan", "ara" to "ara verme", "ayar" to "ayar", "eveGeldim" to "eve geldim")
+        "planGorev" to "plan işi", "plan" to "plan", "ara" to "ara verme", "ayar" to "ayar", "eveGeldim" to "eve geldim", "defter" to "defter")
     private val ana = Handler(Looper.getMainLooper())
 
     class Mesaj(val rol: String, val metin: String, val hata: Boolean = false, val yapilan: List<Pair<String, String>> = emptyList(), var fark: JsonObject? = null, var geriAlindi: Boolean = false)
@@ -93,6 +93,19 @@ object Verki {
                 for (n in v.notlar.filter { it.tekrar != "yok" || it.tarih >= M.gunEkle(d, 15) }.take(40)) addJsonObject {
                     put("id", n.id); put("ad", n.baslik); put("ilkTarih", n.tarih); koy("saat", n.saat); put("tekrar", n.tekrar)
                     n.onceden?.let { o -> putJsonArray("onceden") { o.forEach { add(it) } } }
+                }
+            }
+            // Defter: kategoriler ve son 20 not (uzun yazının ilk 300 harfi). Fotoğraflar gönderilmez, yalnız sayısı.
+            putJsonObject("defter") {
+                putJsonArray("kategoriler") { for (k in D.kategoriler(v)) addJsonObject { put("ad", k.ad); put("notSayisi", D.sayi(v, k.id)) } }
+                putJsonArray("notlar") {
+                    for (n in D.sonNotlar(v, 20)) addJsonObject {
+                        put("id", n.id); put("kategori", D.kategori(v, n.kategori)?.ad ?: "Genel"); put("baslik", D.baslik(n))
+                        put("yazi", n.yazi.trim().let { if (it.length > 300) it.take(300) + "…" else it })
+                        if (n.maddeler.isNotEmpty()) putJsonArray("maddeler") { n.maddeler.forEach { m -> add((if (m.tamam) "[x] " else "[ ] ") + m.yazi.take(80)) } }
+                        if (n.tamam) put("bitti", true); if (n.sabit) put("sabit", true); if (n.fotolar.isNotEmpty()) put("fotograf", n.fotolar.size)
+                        D.hatirlatma(v, n)?.let { h -> put("hatirlatma", "${h.tarih} ${h.saat ?: ""}".trim()) }
+                    }
                 }
             }
             put("ekran", Uyg.ekran); put("seri", M.seri(v, d))
@@ -274,12 +287,14 @@ object Verki {
                 return null
             }
             "eveGeldim" -> { v.eve = Eve(b, System.currentTimeMillis()); return "🏠" to "Hoş geldin · ${v.ayar.eveDk} dk sonra hatırlatacağım" }
+            "defter" -> return D.verkiIslem(v, e.s("islem"), e.s("notId"), e.s("kategori"), e.s("baslik"), e.s("yazi"), e.liste("maddeler").map { it.content },
+                e.s("tarih"), e.s("saat"), System.currentTimeMillis(), b)
         }
         return null
     }
 
     // ---------- geri alma: yalnız Verki'nin değiştirdiği kayıtlar ----------
-    private val FARK_LISTE = listOf("notlar", "planlar")
+    private val FARK_LISTE = listOf("notlar", "planlar", "defter", "defterNotlar")
     private val FARK_NESNE = listOf("ornekler", "notBitti")
     private val FARK_ALAN = listOf("ayar", "ara", "aralar", "eve", "aradanDondu")
     private fun agac(): JsonObject = JSON.encodeToJsonElement(Veri.serializer(), Uyg.v).jsonObject
@@ -403,7 +418,7 @@ object Verki {
             fun sira(e: JsonObject): Int { val t = e.s("tur"); val i = e.s("islem")
                 return if (t == "plan" && i == "yeni") 0 else if (t == "plan" && i == "bugunBaslat") 2 else if (t == "sil" || (t == "plan" && i == "sil")) 3 else 1 }
             for (e in islemler.withIndex().sortedWith(compareBy({ sira(it.value) }, { it.index })).map { it.value }) {
-                if (e.s("tur") == "git") { e.s("ekran")?.takeIf { it in listOf("ana", "bugun", "takvim", "plan", "hafta", "ayarlar", "verki") }?.let { hedef = it }; continue }
+                if (e.s("tur") == "git") { e.s("ekran")?.takeIf { it in listOf("ana", "bugun", "takvim", "plan", "hafta", "ayarlar", "verki", "defter") }?.let { hedef = it }; continue }
                 val y = try { uygula(e, yeniler) } catch (_: Exception) { null }
                 if (y != null) yap += y
                 else { val ad = e.s("baslik") ?: e.s("ad") ?: ""; yapma += "⚠️" to "Yapılamadı: ${TUR_AD[e.s("tur")] ?: e.s("tur")}${if (ad.isNotEmpty()) " · " + ad.take(40) else ""}" }
@@ -493,8 +508,8 @@ fun VerkiSayfa() {
         Yazi("Verki, Google'ın ücretsiz yapay zekâsı Gemini ile çalışır. Kendi ücretsiz anahtarını bir kez bağlaman yeter; iki dakika sürer.", 14.5.sp, renk = r.soluk, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
         Dugme("Anahtarı bağla") { anahtarFormu() }
     }
-    if (!v.verkiGizlilik) Serit(r.markaZ, "🔒", if (Verki.sunucu) "Cevap verebilmem için yazdıkların ve planlarının özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz."
-        else "Cevap verebilmem için yazdıkların ve planlarının özeti senin anahtarınla doğrudan Google Gemini'ye gider. Başka bir yere gitmez.", "Anladım") {
+    if (!v.verkiGizlilik) Serit(r.markaZ, "🔒", if (Verki.sunucu) "Cevap verebilmem için yazdıkların, planlarının ve defterinin özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz."
+        else "Cevap verebilmem için yazdıkların, planlarının ve defterinin özeti senin anahtarınla doğrudan Google Gemini'ye gider. Başka bir yere gitmez.", "Anladım") {
         Uyg.degistir { Uyg.v.verkiGizlilik = true }
     }
     for (m in Verki.mesajlar) {

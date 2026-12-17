@@ -281,4 +281,38 @@ class DefterTest {
         assertEquals("Başlık\nİlk satır", D.sesEkle("Başlık\n", "ilk satır"))
         assertEquals("Aynı", D.sesEkle("Aynı", "   "))
     }
+
+    @Test fun verkiDefterIslemleri() {
+        val v = veri()
+        val simdi = M.saatMs("2026-12-17", "12:00"); val b = "2026-12-17"
+        // "Matematik defterime yaz: sayfa 75-76 ödev, perşembe hatırlat" → kategori açılır, not ve hatırlatma kurulur
+        val r1 = D.verkiIslem(v, "yeni", null, "matematik", "Sayfa 75-76 ödevi", "Kesirlerde toplama.", listOf("Sayfa 75", " ", "Sayfa 76"), "2026-12-18", "", simdi, b)!!
+        assertEquals("📒" to "Matematik defterine yazdım: Sayfa 75-76 ödevi · ⏰ yarın 19:00", r1)
+        val k = D.kategoriler(v).single { it.id != "genel" }
+        assertEquals("📐", k.simge) // simgesi adından tahmin edildi
+        val n = D.notlar(v, k.id).single()
+        assertEquals(2, n.maddeler.size)
+        assertEquals("⏰ yarın 19:00", D.hatirlatmaYazi(v, n, b))
+        // Aynı kategori adı büyük harfle gelirse yeni kategori açılmaz
+        D.verkiIslem(v, "yeni", null, "MATEMATİK", "İkinci", "", emptyList(), null, null, simdi, b)
+        assertEquals(2, D.kategoriler(v).size)
+        // Ekle: yazının altına eklenir
+        assertNotNull(D.verkiIslem(v, "ekle", n.id, null, null, "Öğretmen 80. sayfayı da verdi.", emptyList(), null, null, simdi, b))
+        assertEquals("Kesirlerde toplama.\nÖğretmen 80. sayfayı da verdi.", D.not(v, n.id)!!.yazi)
+        // Geçmiş saate hatırlatma kurulmaz
+        assertNull(D.verkiIslem(v, "hatirlat", n.id, null, null, null, emptyList(), "2026-12-17", "08:00", simdi, b))
+        // Bitir, taşı, sil
+        assertEquals("✅", D.verkiIslem(v, "bitir", n.id, null, null, null, emptyList(), null, null, simdi, b)!!.first)
+        assertTrue(D.not(v, n.id)!!.tamam)
+        D.verkiIslem(v, "tasi", n.id, "Genel", null, null, emptyList(), null, null, simdi, b)
+        assertEquals("genel", D.not(v, n.id)!!.kategori)
+        D.verkiIslem(v, "sil", n.id, null, null, null, emptyList(), null, null, simdi, b)
+        assertNotNull(D.not(v, n.id)!!.silindi)
+        // Olmayan not, boş istek, bilinmeyen işlem: hiçbir şey yapılmaz
+        assertNull(D.verkiIslem(v, "ekle", "yok", null, null, "x", emptyList(), null, null, simdi, b))
+        assertNull(D.verkiIslem(v, "sil", n.id, null, null, null, emptyList(), null, null, simdi, b)) // zaten silinmiş
+        assertNull(D.verkiIslem(v, "yeni", null, null, "", "", emptyList(), null, null, simdi, b))
+        assertNull(D.verkiIslem(v, "kotu", null, null, "a", "b", emptyList(), null, null, simdi, b))
+        assertEquals("🧪", D.simgeTahmin("Fen bilimleri")); assertEquals("📁", D.simgeTahmin("Hobiler"))
+    }
 }

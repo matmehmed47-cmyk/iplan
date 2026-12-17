@@ -47,6 +47,8 @@ object Defter {
     /** Yazı belleğe işlendi, diske yazılması bekleniyor (yazarken her harfte değil, durunca kaydedilir). */
     var bekleyen = false
     var degisim by mutableIntStateOf(0)
+    /** Not sayfası açıkken yazı dışarıdan değişirse (Verki fotoğraf okudu) sayfa yeniden okur. */
+    var disDegisim by mutableIntStateOf(0)
     /** Tam ekran açık fotoğraf: not kimliği ve sırası */
     var goruntu by mutableStateOf<Pair<String, Int>?>(null)
 
@@ -314,15 +316,13 @@ fun DefterNotSayfa(modifier: Modifier) {
     if (n == null || n.silindi != null) { LaunchedEffect(Unit) { Defter.geri() }; return }
     val id = n.id
     val k = D.kategori(v, n.kategori)
-    var baslik by remember(id) { mutableStateOf(n.baslik) }
-    var yazi by remember(id) { mutableStateOf(n.yazi) }
+    var baslik by remember(id, Defter.disDegisim) { mutableStateOf(n.baslik) }
+    var yazi by remember(id, Defter.disDegisim) { mutableStateOf(n.yazi) }
     var maddeEkle by remember(id) { mutableStateOf(false) }
     val odak = remember { FocusRequester() }
     LaunchedEffect(id) { if (D.bosMu(n)) { delay(300); try { odak.requestFocus() } catch (_: Exception) {} } }
     // Yazarken her harfte değil, 1 saniye durunca diske yazılır; çıkarken de yazılır.
     LaunchedEffect(Defter.degisim) { if (Defter.bekleyen) { delay(1000); Defter.kaydetBekleyen() } }
-    // Mikrofon açıkken sözler bu notun yazısına eklenir
-    if (DefterSes.acik) SideEffect { DefterSes.bagla { y -> yazi = y; yaz() } }
     DisposableEffect(id) {
         onDispose {
             DefterSes.birak()
@@ -333,6 +333,8 @@ fun DefterNotSayfa(modifier: Modifier) {
         }
     }
     fun yaz() { if (D.notYaz(Uyg.v, id, baslik, yazi, Defter.simdi())) Defter.degisti() }
+    // Mikrofon açıkken sözler bu notun yazısına eklenir
+    if (DefterSes.acik) SideEffect { DefterSes.bagla { y -> yazi = y; yaz() } }
 
     Column(modifier.fillMaxWidth().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -492,11 +494,50 @@ fun notMenusu(n: DNot) = Uyg.ac {
         val g = D.not(Uyg.v, n.id) ?: return@Secenek
         if (g.fotolar.isEmpty()) Ekran.notPaylas(D.paylasMetni(Uyg.v, g), emptyList()) else paylasSec(g)
     }
+    if (!Verki.sunucu && n.fotolar.isNotEmpty()) Secenek("🦉", "Fotoğraftaki yazıyı nota ekle", "Verki okur, yazıya çevirir") { fotoOkuSor(n) }
     Secenek("📂", "Başka kategoriye taşı", "Şu an: ${D.kategori(Uyg.v, n.kategori)?.ad ?: "Genel"}") { tasiSec(n) }
     Secenek("🗑️", "Notu sil", "Silinenler'de 30 gün durur", renk = rk.kirmizi) {
         Uyg.kapat()
         Uyg.degistir("Not silindi · Silinenler'de 30 gün durur") { Defter.kaydetBekleyen(); D.sil(Uyg.v, n.id, Defter.simdi()) }
     }
+}
+
+fun fotoOkuSor(n: DNot) = Uyg.ac {
+    if (!GeminiAnahtar.var_()) {
+        SheetBaslik("Önce Verki'yi bağla", "Fotoğrafı okuyabilmem için Verki'ye kendi Gemini anahtarını eklemen gerekiyor.")
+        Dugme("Verki'yi bağla") { anahtarFormu() }
+        Spacer(Modifier.height(10.dp)); Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
+        return@ac
+    }
+    val adet = minOf(5, n.fotolar.size)
+    SheetBaslik("🦉 Fotoğraftaki yazıyı ekleyeyim mi?", "Notun ${if (n.fotolar.size > 5) "ilk 5" else "$adet"} fotoğrafı senin anahtarınla Google Gemini'ye gider, yazıya çevrilir ve notun sonuna eklenir.")
+    Rehber("🔒 Öğrenci adı, yüzü ya da kişisel bilgisi görünen fotoğrafları gönderme (KVKK).")
+    Spacer(Modifier.height(14.dp))
+    Dugme("Evet, oku") { Uyg.kapat(); fotoOku(n.id) }
+    Spacer(Modifier.height(10.dp)); Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }
+}
+
+fun fotoOku(id: String) {
+    Defter.kaydetBekleyen()
+    val n = D.not(Uyg.v, id) ?: return
+    val dosyalar = DefterDosya.yedekFotolari(Veri(defterNotlar = mutableListOf(n))).take(5)
+    Uyg.goster("🦉 Verki fotoğrafı okuyor…")
+    Thread {
+        val (kod, metin) = try { VerkiYerel.fotoOku(dosyalar) } catch (_: Throwable) { -1 to null }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            if (metin != null) {
+                Uyg.degistir("🦉 Fotoğraftaki yazıyı notun sonuna ekledim") {
+                    D.not(Uyg.v, id)?.let { x -> D.notYaz(Uyg.v, id, x.baslik, x.yazi.trimEnd() + (if (x.yazi.isBlank()) "" else "\n\n") + "📷 Fotoğraftan:\n" + metin.trim(), System.currentTimeMillis()) }
+                }
+                Defter.disDegisim++
+            } else Uyg.goster(when (kod) {
+                VerkiYerel.ANAHTAR_GECERSIZ -> "Gemini anahtarın çalışmıyor. Ayarlar'dan yeniden bağla"
+                429 -> "Bugünkü ücretsiz hakkın doldu, yarın tekrar dene"
+                -1 -> "İnternet yok ya da zayıf, okuyamadım"
+                else -> "Fotoğrafı okuyamadım, biraz sonra tekrar dene"
+            })
+        }
+    }.start()
 }
 
 fun paylasSec(n: DNot) = Uyg.ac {

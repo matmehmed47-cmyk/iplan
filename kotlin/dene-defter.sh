@@ -226,3 +226,11 @@ adb shell am start -W -n $Q --es ac sesDene >/dev/null; sleep 3; cek p2-sesle-ya
 varK "Öğretmen 80. sayfayı da ödev verdi" "söylenen söz notun sonuna eklendi (büyük harfle)"
 dok; n=$(grep -o "Öğretmen 80" ekranlar/u.xml | wc -l)
 if [ "$n" = "1" ]; then yaz "✅ söz bir kez yazıldı (tekrar yok)"; else yaz "❌ söz $n kez yazıldı"; fi
+
+yaz "=== 26. Verki fotoğraf okuma (Play sürümü) ==="
+adb shell am start -W -n $Q --ez demo true --es ac ornekFoto >/dev/null; sleep 4
+tikla "Diğer" tam; cek v1-menu-verki 1
+varK "Fotoğraftaki yazıyı nota ekle" "not menüsünde 'Fotoğraftaki yazıyı nota ekle' (Verki)"
+tikla "Fotoğraftaki yazıyı nota ekle"; cek v2-verki-bagla 1
+varK "Önce Verki'yi bağla" "anahtar yokken önce Verki'yi bağlamayı istiyor"
+adb shell input keyevent 4; sleep 1

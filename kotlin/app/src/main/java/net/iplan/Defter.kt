@@ -180,6 +180,53 @@ object D {
         return eski.flatMap { it.fotolar }
     }
 
+    // ---------- Verki ----------
+    private val SIMGE_TAHMIN = listOf("matematik" to "📐", "türkçe" to "📖", "edebiyat" to "📖", "fen" to "🧪", "kimya" to "🧪", "fizik" to "🧪", "biyoloji" to "🧪",
+        "ingilizce" to "🇬🇧", "sosyal" to "🌍", "tarih" to "🌍", "coğrafya" to "🌍", "bilişim" to "💻", "resim" to "🎨", "müzik" to "🎵", "beden" to "⚽",
+        "alışveriş" to "🛒", "ev" to "🏠", "iş" to "💼", "fikir" to "💡", "seyahat" to "✈️", "tatil" to "✈️")
+    fun simgeTahmin(ad: String): String { val k = kucuk(ad); return SIMGE_TAHMIN.firstOrNull { k.startsWith(kucuk(it.first)) }?.second ?: "📁" }
+    private val TARIH = Regex("^\\d{4}-\\d{2}-\\d{2}$"); private val SAAT = Regex("^\\d{2}:\\d{2}$")
+    /** Kategori adına göre bulur; yoksa açar (boşsa Genel). */
+    fun kategoriAdla(v: Veri, ad: String?): DKategori {
+        val a = (ad ?: "").trim()
+        if (a.isEmpty() || kucuk(a) == "genel") return kategori(v, GENEL)!!
+        return kategoriler(v).find { kucuk(it.ad) == kucuk(a) } ?: kategoriEkle(v, a.replaceFirstChar { it.titlecase(TR) }, simgeTahmin(a), RENKLER[kategoriler(v).size % RENKLER.size])!!
+    }
+    /** Verki'nin defter isteğini uygular. Dönen çift: (simge, kullanıcıya gösterilecek kısa yazı); yapılamazsa null. */
+    fun verkiIslem(v: Veri, islem: String?, notId: String?, kategori: String?, baslik: String?, yazi: String?, maddeler: List<String>,
+                   tarih: String?, saat: String?, simdi: Long, bugun: String): Pair<String, String>? {
+        val md = maddeler.map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+        val y = (yazi ?: "").trim()
+        fun hatirlat(n: DNot): String {
+            if (tarih == null || !TARIH.matches(tarih) || tarih < bugun) return ""
+            val s = saat?.takeIf { SAAT.matches(it) } ?: "19:00"
+            if (M.saatMs(tarih, s) <= simdi) return ""
+            hatirlatmaKur(v, n.id, tarih, s)
+            return " · ⏰ ${if (tarih == bugun) "bugün" else if (tarih == M.gunEkle(bugun, 1)) "yarın" else M.kisaTarih(tarih)} $s"
+        }
+        val n = notId?.let { not(v, it) }?.takeIf { it.silindi == null }
+        when (islem) {
+            "yeni" -> {
+                if ((baslik ?: "").isBlank() && y.isEmpty() && md.isEmpty()) return null
+                val k = kategoriAdla(v, kategori)
+                val x = notEkle(v, k.id, simdi, baslik ?: "", y)
+                for (m in md) maddeEkle(v, x.id, m, simdi)
+                return "📒" to "${k.ad} defterine yazdım: ${baslik(x)}${hatirlat(x)}"
+            }
+            "ekle" -> {
+                if (n == null || (y.isEmpty() && md.isEmpty())) return null
+                if (y.isNotEmpty()) notYaz(v, n.id, n.baslik, if (n.yazi.isBlank()) y else n.yazi.trimEnd() + "\n" + y, simdi)
+                for (m in md) maddeEkle(v, n.id, m, simdi)
+                return "📒" to "Nota ekledim: ${baslik(n)}${hatirlat(n)}"
+            }
+            "hatirlat" -> { if (n == null) return null; val h = hatirlat(n); return if (h.isEmpty()) null else "⏰" to "Hatırlatacağım: ${baslik(n)}$h" }
+            "bitir" -> { if (n == null) return null; tamamla(v, n.id, true, simdi); return "✅" to "Bitti: ${baslik(n)}" }
+            "sil" -> { if (n == null) return null; sil(v, n.id, simdi); return "🗑️" to "Silinenler'e attım: ${baslik(n)}" }
+            "tasi" -> { if (n == null || (kategori ?: "").isBlank()) return null; val k = kategoriAdla(v, kategori); tasi(v, n.id, k.id); return "📂" to "${k.ad} kategorisine taşıdım: ${baslik(n)}" }
+        }
+        return null
+    }
+
     // ---------- paylaşma ve sesle yazma ----------
     /** WhatsApp vb. için düz yazı: başlık, kategori, yazı, maddeler. */
     fun paylasMetni(v: Veri, n: DNot): String {

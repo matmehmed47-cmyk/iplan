@@ -60,6 +60,7 @@ object Ekran {
     fun fotoCek(id: String) { etkin?.fotoCek(id) }
     fun fotoSec(id: String) { etkin?.fotoSec(id) }
     fun yedekZip(ad: String, json: String, fotolar: List<File>) { etkin?.yedekZip(ad, json, fotolar) }
+    fun notPaylas(metin: String, fotolar: List<File>) { etkin?.notPaylas(metin, fotolar) }
 }
 
 /** Bildirim izinleri: durum ve ayar ekranları. */
@@ -343,10 +344,13 @@ class AnaEkran : ComponentActivity() {
         }
     }
     private val izinIste = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Izin.surum++ }
-    private val mikIzin = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) sesBasla() else Verki.sesBitti("izin") }
+    private val mikIzin = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) sesBasla() else sesSon("izin") }
+    /** Ses tanıyıcının sözleri: defterde not yazılıyorsa nota, değilse Verki'ye gider. */
+    fun sesYaz(m: String) { if (DefterSes.acik) DefterSes.ara(m) else Verki.sesAra(m) }
+    fun sesSon(h: String?) { if (DefterSes.acik) DefterSes.bitti(h) else Verki.sesBitti(h) }
     private val sesPencere = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { s ->
         val metin = if (s.resultCode == RESULT_OK) s.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: "" else ""
-        Verki.sesAra(metin); sesBitir(null)
+        sesYaz(metin); sesBitir(null)
     }
 
     // ---------- Defter fotoğrafları ----------
@@ -376,6 +380,20 @@ class AnaEkran : ComponentActivity() {
             tercih().edit().putString("galeriNot", id).commit()
             galeri.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (_: Exception) { tercih().edit().remove("galeriNot").apply(); Uyg.goster("Galeri açılamadı") }
+    }
+    /** Defter notunu paylaş: yazı, istenirse fotoğraflarıyla. */
+    fun notPaylas(metin: String, fotolar: List<File>) {
+        try {
+            val i = if (fotolar.isEmpty()) Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, metin)
+            else {
+                val u = ArrayList(fotolar.map { FileProvider.getUriForFile(this, "$packageName.dosya", it) })
+                Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/jpeg").putParcelableArrayListExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TEXT, metin)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).also { x ->
+                        val c = android.content.ClipData.newRawUri("", u[0]); for (k in 1 until u.size) c.addItem(android.content.ClipData.Item(u[k])); x.clipData = c
+                    }
+            }
+            startActivity(Intent.createChooser(i, "Notu nereye göndereyim?"))
+        } catch (_: Exception) { Uyg.goster("Paylaşılamadı") }
     }
     /** Fotoğraflı yedek: veriler + fotoğraflar tek .zip dosyasında. */
     fun yedekZip(ad: String, json: String, fotolar: List<File>) {
@@ -442,6 +460,11 @@ class AnaEkran : ComponentActivity() {
             "anahtar" -> anahtarFormu()
             "ornekFoto" -> ornekFoto(i.getIntExtra("adet", 1))
             "yedekDene" -> yedekDene()
+            // Yalnız deneme: ses tanıyıcıdan sözler gelmiş gibi açık nota yazdırır (gerçek yol: sesYaz/sesSon)
+            "sesDene" -> if (DefterSes.acik || Defter.notId != null) {
+                if (!DefterSes.acik) DefterSes.denemeBaslat()
+                window.decorView.postDelayed({ sesYaz("öğretmen 80. sayfayı"); sesYaz("öğretmen 80. sayfayı da ödev verdi"); sesSon(null) }, 800)
+            }
             "defterBildirim" -> Uyg.v.defterNotlar.find { it.baslik.startsWith("Sayfa 75") }?.let { n ->
                 val h = D.hatirlatmaKur(Uyg.v, n.id, Uyg.bugun(), M.simdiSaat()) ?: return@let
                 Uyg.yenile()
@@ -563,7 +586,7 @@ class AnaEkran : ComponentActivity() {
     fun sesBasla() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { mikIzin.launch(Manifest.permission.RECORD_AUDIO); return }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            try { Verki.dinliyor = true; sesPencere.launch(sesNiyet()) } catch (_: Exception) { Verki.sesBitti("yok") }
+            try { Verki.dinliyor = true; sesPencere.launch(sesNiyet()) } catch (_: Exception) { sesSon("yok") }
             return
         }
         sesBirikmis = ""; Verki.dinliyor = true
@@ -579,12 +602,12 @@ class AnaEkran : ComponentActivity() {
                 override fun onEvent(t: Int, p: Bundle?) {}
                 override fun onPartialResults(p: Bundle?) {
                     val k = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
-                    Verki.sesAra(birlestir(sesBirikmis, k))
+                    sesYaz(birlestir(sesBirikmis, k))
                 }
                 override fun onResults(p: Bundle?) {
                     val k = p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                     sesBirikmis = birlestir(sesBirikmis, k)
-                    Verki.sesAra(sesBirikmis)
+                    sesYaz(sesBirikmis)
                     if (Verki.dinliyor) yenidenDinle() else sesBitir(null)
                 }
                 override fun onError(hata: Int) {
@@ -609,7 +632,7 @@ class AnaEkran : ComponentActivity() {
     private fun sesBitir(hata: String?) {
         try { dinleyici?.destroy() } catch (_: Exception) {}
         dinleyici = null
-        Verki.sesBitti(hata?.ifEmpty { null })
+        sesSon(hata?.ifEmpty { null })
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); enableEdgeToEdge() }

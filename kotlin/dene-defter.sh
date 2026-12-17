@@ -213,3 +213,16 @@ adb shell cmd statusbar expand-notifications; sleep 3
 tikla "Yaptım ✓"; sleep 2; adb shell cmd statusbar collapse
 adb shell am start -W -n $Q --es ekran defterNot >/dev/null; sleep 3; cek h6-yaptim-sonra 1
 varK "Tamamlandı" "bildirimdeki 'Yaptım' defterdeki notu bitirdi"
+
+yaz "=== 24. Paylaşma ==="
+ac --es ekran defter; tikla "Matematik"; tikla "Sayfa 75-76 ödevi"; sleep 1
+tikla "Diğer" tam; tikla "Paylaş" tam; sleep 3; cek p1-paylas 0
+if bul "Notu nereye göndereyim?" >/dev/null || bul "Share" >/dev/null; then yaz "✅ paylaş penceresi açıldı (WhatsApp vb. seçilebilir)"; else yaz "❌ paylaş penceresi açılmadı"; fi
+adb shell input keyevent 4; sleep 1.5
+
+yaz "=== 25. Sesle yazma ==="
+varK "Sesle yaz" "not sayfasında 'Sesle yaz' düğmesi"
+adb shell am start -W -n $Q --es ac sesDene >/dev/null; sleep 3; cek p2-sesle-yazildi 1
+varK "Öğretmen 80. sayfayı da ödev verdi" "söylenen söz notun sonuna eklendi (büyük harfle)"
+dok; n=$(grep -o "Öğretmen 80" ekranlar/u.xml | wc -l)
+if [ "$n" = "1" ]; then yaz "✅ söz bir kez yazıldı (tekrar yok)"; else yaz "❌ söz $n kez yazıldı"; fi

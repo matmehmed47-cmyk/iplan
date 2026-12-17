@@ -180,6 +180,25 @@ object D {
         return eski.flatMap { it.fotolar }
     }
 
+    // ---------- paylaşma ve sesle yazma ----------
+    /** WhatsApp vb. için düz yazı: başlık, kategori, yazı, maddeler. */
+    fun paylasMetni(v: Veri, n: DNot): String {
+        val b = StringBuilder("📒 ").append(baslik(n))
+        kategori(v, n.kategori)?.let { if (it.id != GENEL) b.append(" (").append(it.ad).append(")") }
+        val y = n.yazi.trim()
+        if (y.isNotEmpty() && !(n.baslik.isBlank() && y.lineSequence().first().trim() == baslik(n) && y.lines().size == 1)) b.append("\n\n").append(y)
+        if (n.maddeler.isNotEmpty()) { b.append("\n"); for (m in n.maddeler) b.append("\n").append(if (m.tamam) "☑ " else "☐ ").append(m.yazi) }
+        return b.toString()
+    }
+    /** Sesle söylenen sözü mevcut yazının sonuna ekler; cümle başıysa ilk harf büyür. */
+    fun sesEkle(taban: String, soz: String): String {
+        val s = soz.trim()
+        if (s.isEmpty()) return taban
+        val bas = taban.isBlank() || taban.trimEnd().lastOrNull()?.let { it in ".!?" } == true || taban.endsWith("\n")
+        val k = if (bas) s.replaceFirstChar { it.titlecase(TR) } else s
+        return when { taban.isEmpty() -> k; taban.endsWith("\n") || taban.endsWith(" ") -> taban + k; else -> "$taban $k" }
+    }
+
     // ---------- arama ----------
     /** Aramada büyük/küçük harf ve Türkçe karakter farkı gözetilmez: "sinav" yazınca "Sınav" da bulunur. */
     private val SADE = mapOf('ı' to 'i', 'ş' to 's', 'ç' to 'c', 'ğ' to 'g', 'ö' to 'o', 'ü' to 'u', 'â' to 'a', 'î' to 'i', 'û' to 'u')

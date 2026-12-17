@@ -262,4 +262,23 @@ class DefterTest {
         assertEquals(listOf("Dişçi"), v.notlar.map { it.baslik })
         assertNull(D.not(v, c.id)!!.hatirlatma)
     }
+
+    @Test fun paylasmaMetni() {
+        val v = veri()
+        val m = D.kategoriEkle(v, "Matematik")!!
+        val n = D.notEkle(v, m.id, t0, "Sayfa 75-76 ödevi", "Perşembeye kadar çöz.")
+        D.maddeEkle(v, n.id, "Sayfa 75", t0); val b = D.maddeEkle(v, n.id, "Sayfa 76", t0)!!
+        D.maddeIsaretle(v, n.id, b.id, t0)
+        assertEquals("📒 Sayfa 75-76 ödevi (Matematik)\n\nPerşembeye kadar çöz.\n\n☐ Sayfa 75\n☑ Sayfa 76", D.paylasMetni(v, n))
+        val g = D.notEkle(v, "genel", t0, "", "Tek satır")
+        assertEquals("📒 Tek satır", D.paylasMetni(v, g)) // başlık yoksa yazı iki kez yazılmaz
+    }
+
+    @Test fun sesleYazmaEklenir() {
+        assertEquals("Öğretmen ödev verdi", D.sesEkle("", "öğretmen ödev verdi"))
+        assertEquals("Sayfa 75 bitti. İkinci soru zor", D.sesEkle("Sayfa 75 bitti.", "ikinci soru zor"))
+        assertEquals("Sayfa 75 ve 76", D.sesEkle("Sayfa 75", "ve 76"))
+        assertEquals("Başlık\nİlk satır", D.sesEkle("Başlık\n", "ilk satır"))
+        assertEquals("Aynı", D.sesEkle("Aynı", "   "))
+    }
 }

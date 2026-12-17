@@ -321,8 +321,11 @@ fun DefterNotSayfa(modifier: Modifier) {
     LaunchedEffect(id) { if (D.bosMu(n)) { delay(300); try { odak.requestFocus() } catch (_: Exception) {} } }
     // Yazarken her harfte değil, 1 saniye durunca diske yazılır; çıkarken de yazılır.
     LaunchedEffect(Defter.degisim) { if (Defter.bekleyen) { delay(1000); Defter.kaydetBekleyen() } }
+    // Mikrofon açıkken sözler bu notun yazısına eklenir
+    if (DefterSes.acik) SideEffect { DefterSes.bagla { y -> yazi = y; yaz() } }
     DisposableEffect(id) {
         onDispose {
+            DefterSes.birak()
             Defter.kaydetBekleyen()
             val x = D.not(Uyg.v, id)
             // Hiçbir şey yazılmadan çıkılan yeni not saklanmaz
@@ -341,7 +344,8 @@ fun DefterNotSayfa(modifier: Modifier) {
             }
             if (n.sabit) Yazi("📌", 20.sp)
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             BasicTextField(baslik, { baslik = it.replace("\n", " ").take(120); yaz() }, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp),
                 textStyle = TextStyle(fontSize = 24.sp, fontWeight = K8, color = r.yazi, lineHeight = 30.sp), cursorBrush = SolidColor(r.marka),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
@@ -357,7 +361,15 @@ fun DefterNotSayfa(modifier: Modifier) {
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 decorationBox = { ic -> Box { if (yazi.isEmpty()) Yazi("Yazmaya başla… Ödevler, sayfa numaraları, uzun notlar.", 17.sp, renk = r.soluk); ic() } })
             MaddeListesi(n, maddeEkle) { maddeEkle = true }
-            Spacer(Modifier.height(30.dp))
+            Spacer(Modifier.height(90.dp))
+        }
+        val dinle = DefterSes.acik
+        Row(Modifier.align(Alignment.BottomEnd).padding(16.dp).clip(RoundedCornerShape(99.dp)).background(if (dinle) r.kirmizi else r.marka)
+            .clickable { if (dinle) Ses.durdur() else DefterSes.baslat(yazi) { y -> yazi = y; yaz() } }.padding(horizontal = 18.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Yazi(if (dinle) "⏹" else "🎤", 18.sp, K8, Color.White); Spacer(Modifier.width(6.dp))
+            Yazi(if (dinle) "Dinliyorum… bitir" else "Sesle yaz", 14.5.sp, K8, Color.White)
+        }
         }
         Row(Modifier.fillMaxWidth().background(r.kart).navigationBarsPadding().imePadding().padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -475,6 +487,11 @@ fun YeniMadde(n: DNot) {
 
 fun notMenusu(n: DNot) = Uyg.ac {
     SheetBaslik(D.baslik(n))
+    Secenek("📤", "Paylaş", "WhatsApp, e-posta…" + if (n.fotolar.isNotEmpty()) " (yazı ve fotoğraflar)" else "") {
+        Uyg.kapat(); Defter.kaydetBekleyen()
+        val g = D.not(Uyg.v, n.id) ?: return@Secenek
+        if (g.fotolar.isEmpty()) Ekran.notPaylas(D.paylasMetni(Uyg.v, g), emptyList()) else paylasSec(g)
+    }
     Secenek("📂", "Başka kategoriye taşı", "Şu an: ${D.kategori(Uyg.v, n.kategori)?.ad ?: "Genel"}") { tasiSec(n) }
     Secenek("🗑️", "Notu sil", "Silinenler'de 30 gün durur", renk = rk.kirmizi) {
         Uyg.kapat()
@@ -482,11 +499,46 @@ fun notMenusu(n: DNot) = Uyg.ac {
     }
 }
 
+fun paylasSec(n: DNot) = Uyg.ac {
+    SheetBaslik("Ne paylaşılsın?")
+    Secenek("📝", "Yalnız yazı") { Uyg.kapat(); Ekran.notPaylas(D.paylasMetni(Uyg.v, n), emptyList()) }
+    Secenek("🖼️", "Yazı ve ${n.fotolar.size} fotoğraf") { Uyg.kapat(); Ekran.notPaylas(D.paylasMetni(Uyg.v, n), DefterDosya.yedekFotolari(Veri(defterNotlar = mutableListOf(n)))) }
+}
+
 fun tasiSec(n: DNot) = Uyg.ac {
     SheetBaslik("Hangi kategoriye?", "Not seçtiğin kategoriye taşınır.")
     for (k in D.kategoriler(Uyg.v)) Secenek(k.simge, k.ad, if (k.id == n.kategori) "şu an burada" else null) {
         Uyg.kapat()
         if (k.id != n.kategori) { Uyg.degistir("${k.ad} kategorisine taşındı") { D.tasi(Uyg.v, n.id, k.id) }; Defter.kat = k.id }
+    }
+}
+
+/** Not yazarken mikrofon: Verki'nin ses tanıyıcısını kullanır, sözler notun yazısına gider. */
+object DefterSes {
+    var acik by mutableStateOf(false)
+    private var taban = ""
+    private var hedef: ((String) -> Unit)? = null
+    fun baslat(mevcut: String, yaz: (String) -> Unit) {
+        if (acik) { Ses.durdur(); return }
+        if (Verki.dinliyor) Ses.durdur()
+        taban = mevcut; hedef = yaz; acik = true
+        Ses.baslat()
+    }
+    /** Yalnız yazılacak yeri bağlar; başlangıç yazısı (taban) dinleme boyunca değişmez, sözler iki kez yazılmaz. */
+    fun bagla(yaz: (String) -> Unit) { hedef = yaz }
+    /** Yalnız deneme: tanıyıcıyı açmadan açık nota bağlanır. */
+    fun denemeBaslat() { taban = Defter.notId?.let { D.not(Uyg.v, it)?.yazi } ?: ""; acik = true }
+    fun ara(m: String) { hedef?.invoke(D.sesEkle(taban, m)) }
+    fun birak() { if (acik) Ses.durdur(); hedef = null }
+    fun bitti(h: String?) {
+        acik = false; Verki.dinliyor = false; hedef = null
+        when {
+            h == null || h.isEmpty() -> {}
+            h == "izin" -> Uyg.goster("Mikrofon izni verilmedi. Ayarlar'dan izin verebilirsin")
+            h == "yok" -> Uyg.goster("Bu telefonda ses tanıma bulunamadı")
+            Regex("^hata(1|2|4|11)$").matches(h) -> Uyg.goster("İnternet yok ya da zayıf, sesini yazıya çeviremedim")
+            else -> Uyg.goster("Sesini tam alamadım, tekrar dener misin?")
+        }
     }
 }
 

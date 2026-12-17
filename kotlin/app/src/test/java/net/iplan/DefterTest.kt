@@ -134,6 +134,9 @@ class DefterTest {
         assertEquals(listOf("Ödev"), D.ara(v, "matematik").map { it.baslik }) // kategori adı da aranır
         assertEquals(listOf("Sınav"), D.ara(v, "ışık").map { it.baslik }) // madde içi
         assertEquals(listOf("Sınav"), D.ara(v, "isik").map { it.baslik })
+        assertEquals(listOf("Sınav"), D.ara(v, "SINAV").map { it.baslik })
+        assertEquals(listOf("Alışveriş"), D.ara(v, "alisveris").map { it.baslik })
+        assertEquals(listOf("Ödev"), D.ara(v, "odev").map { it.baslik })
         assertTrue(D.ara(v, "  ").isEmpty())
         D.sil(v, D.ara(v, "süt")[0].id, t0)
         assertTrue(D.ara(v, "süt").isEmpty()) // silinenler aramaya girmez

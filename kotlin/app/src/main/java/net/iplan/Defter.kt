@@ -148,7 +148,9 @@ object D {
     }
 
     // ---------- arama ----------
-    fun kucuk(s: String) = s.lowercase(TR).replace('ı', 'i')
+    /** Aramada büyük/küçük harf ve Türkçe karakter farkı gözetilmez: "sinav" yazınca "Sınav" da bulunur. */
+    private val SADE = mapOf('ı' to 'i', 'ş' to 's', 'ç' to 'c', 'ğ' to 'g', 'ö' to 'o', 'ü' to 'u', 'â' to 'a', 'î' to 'i', 'û' to 'u')
+    fun kucuk(s: String) = s.lowercase(TR).map { SADE[it] ?: it }.joinToString("")
     fun ara(v: Veri, sorgu: String): List<DNot> {
         val parcalar = kucuk(sorgu).split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (parcalar.isEmpty()) return emptyList()

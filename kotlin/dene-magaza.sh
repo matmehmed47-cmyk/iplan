@@ -14,5 +14,5 @@ adb shell am start -W -n $Q --ez demo true --es ekran ana --es ac ekle >/dev/nul
 tikla "Örn: Dişçiye git"; adb shell input text "Vitamin%sal"; sleep 1; adb shell input keyevent 111; sleep 1
 kaydir "＋ Bir saat daha"; tikla "＋ Bir saat daha"; tikla "＋ Bir saat daha"
 kaydir "Her gün"; tikla "Her gün" tam
-adb shell input swipe 540 900 540 1500; sleep 1; cek magaza-coksaat 1
+adb shell input swipe 540 1100 540 1350; sleep 1; cek magaza-coksaat 1
 adb shell am force-stop net.iplan.app

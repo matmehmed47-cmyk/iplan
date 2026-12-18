@@ -330,6 +330,13 @@ class DefterTest {
         assertNull(D.verkiIslem(v, "sil", n.id, null, null, null, emptyList(), null, null, simdi, b)) // zaten silinmiş
         assertNull(D.verkiIslem(v, "yeni", null, null, "", "", emptyList(), null, null, simdi, b))
         assertNull(D.verkiIslem(v, "kotu", null, null, "a", "b", emptyList(), null, null, simdi, b))
+        // Geçersiz tarih (30 Şubat) hata vermez; not açılır, hatırlatma kurulamadığı söylenir
+        val r2 = D.verkiIslem(v, "yeni", null, "Genel", "Şubat", "x", emptyList(), "2027-02-30", "10:00", simdi, b)!!
+        assertTrue(r2.second.contains("hatırlatma kurulamadı"))
+        assertNull(D.verkiIslem(v, "hatirlat", n.id, null, null, null, emptyList(), "2027-02-30", "10:00", simdi, b))
+        // Kategorisi kaybolan not Genel'e döner
+        val yetim = D.notEkle(v, "genel", simdi, "Yetim"); yetim.kategori = "silinmis-kategori"; D.yetimleriGenele(v)
+        assertEquals("genel", D.not(v, yetim.id)!!.kategori)
         assertEquals("🧪", D.simgeTahmin("Fen bilimleri")); assertEquals("📁", D.simgeTahmin("Hobiler"))
     }
 }

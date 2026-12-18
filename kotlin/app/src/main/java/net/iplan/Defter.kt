@@ -192,15 +192,20 @@ object D {
         if (a.isEmpty() || kucuk(a) == "genel") return kategori(v, GENEL)!!
         return kategoriler(v).find { kucuk(it.ad) == kucuk(a) } ?: kategoriEkle(v, a.replaceFirstChar { it.titlecase(TR) }, simgeTahmin(a), RENKLER[kategoriler(v).size % RENKLER.size])!!
     }
+    /** Kategorisi silinmiş (ör. geri alma sonrası) notları Genel'e taşır; hiçbir not kaybolmaz. */
+    fun yetimleriGenele(v: Veri) { val k = kategoriler(v).map { it.id }.toSet(); v.defterNotlar.forEach { if (it.kategori !in k) it.kategori = GENEL } }
     /** Verki'nin defter isteğini uygular. Dönen çift: (simge, kullanıcıya gösterilecek kısa yazı); yapılamazsa null. */
     fun verkiIslem(v: Veri, islem: String?, notId: String?, kategori: String?, baslik: String?, yazi: String?, maddeler: List<String>,
                    tarih: String?, saat: String?, simdi: Long, bugun: String): Pair<String, String>? {
         val md = maddeler.map { it.trim() }.filter { it.isNotEmpty() }.take(20)
         val y = (yazi ?: "").trim()
+        // Tarih geçersizse (ör. 30 Şubat) hiçbir şey yapılmadan önce anlaşılır
+        val tarihGecerli = tarih != null && TARIH.matches(tarih) && try { M.tarihOku(tarih); true } catch (_: Exception) { false }
+        val hatirlatmaIstendi = !tarih.isNullOrBlank()
         fun hatirlat(n: DNot): String {
-            if (tarih == null || !TARIH.matches(tarih) || tarih < bugun) return ""
+            if (!hatirlatmaIstendi) return ""
             val s = saat?.takeIf { SAAT.matches(it) } ?: "19:00"
-            if (M.saatMs(tarih, s) <= simdi) return ""
+            if (!tarihGecerli || tarih!! < bugun || M.saatMs(tarih, s) <= simdi) return " · ⚠️ hatırlatma kurulamadı (tarih ya da saat geçmiş)"
             hatirlatmaKur(v, n.id, tarih, s)
             return " · ⏰ ${if (tarih == bugun) "bugün" else if (tarih == M.gunEkle(bugun, 1)) "yarın" else M.kisaTarih(tarih)} $s"
         }
@@ -219,7 +224,7 @@ object D {
                 for (m in md) maddeEkle(v, n.id, m, simdi)
                 return "📒" to "Nota ekledim: ${baslik(n)}${hatirlat(n)}"
             }
-            "hatirlat" -> { if (n == null) return null; val h = hatirlat(n); return if (h.isEmpty()) null else "⏰" to "Hatırlatacağım: ${baslik(n)}$h" }
+            "hatirlat" -> { if (n == null || !tarihGecerli) return null; val h = hatirlat(n); return if (!h.contains("⏰")) null else "⏰" to "Hatırlatacağım: ${baslik(n)}$h" }
             "bitir" -> { if (n == null) return null; tamamla(v, n.id, true, simdi); return "✅" to "Bitti: ${baslik(n)}" }
             "sil" -> { if (n == null) return null; sil(v, n.id, simdi); return "🗑️" to "Silinenler'e attım: ${baslik(n)}" }
             "tasi" -> { if (n == null || (kategori ?: "").isBlank()) return null; val k = kategoriAdla(v, kategori); tasi(v, n.id, k.id); return "📂" to "${k.ad} kategorisine taşıdım: ${baslik(n)}" }

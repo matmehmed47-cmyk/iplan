@@ -119,6 +119,8 @@ data class Veri(
     var sonYedek: String? = null,
     var cihaz: String? = null,
     var verkiGizlilik: Boolean = false,
+    /** 2: defter de Verki'ye gittiği için uyarı bir kez daha gösterildi */
+    var verkiGizlilikSurum: Int = 0,
     var ozetGizli: String? = null,
     /** Defter: kategoriler ve uzun notlar (fotoğraflar filesDir/defter/ klasöründe, burada yalnız dosya adları) */
     var defter: MutableList<DKategori> = mutableListOf(),

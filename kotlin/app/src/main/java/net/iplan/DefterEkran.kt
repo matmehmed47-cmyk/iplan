@@ -524,11 +524,14 @@ fun fotoOku(id: String) {
     Defter.kaydetBekleyen()
     val n = D.not(Uyg.v, id) ?: return
     val dosyalar = DefterDosya.yedekFotolari(Veri(defterNotlar = mutableListOf(n))).take(5)
+    if (dosyalar.isEmpty()) { Uyg.goster("Fotoğraf bulunamadı"); return }
     Uyg.goster("🦉 Verki fotoğrafı okuyor…")
     Thread {
         val (kod, metin) = try { VerkiYerel.fotoOku(dosyalar) } catch (_: Throwable) { -1 to null }
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            if (metin != null) {
+            val hala = D.not(Uyg.v, id)
+            if (metin != null && (hala == null || hala.silindi != null)) Uyg.goster("Not silinmiş, yazıyı ekleyemedim")
+            else if (metin != null) {
                 if (DefterSes.acik) DefterSes.birak()
                 Uyg.degistir("🦉 Fotoğraftaki yazıyı notun sonuna ekledim") {
                     D.not(Uyg.v, id)?.let { x -> D.notYaz(Uyg.v, id, x.baslik, x.yazi.trimEnd() + (if (x.yazi.isBlank()) "" else "\n\n") + "📷 Fotoğraftan:\n" + metin.trim(), System.currentTimeMillis()) }

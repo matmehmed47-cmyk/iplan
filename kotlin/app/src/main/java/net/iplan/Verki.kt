@@ -104,7 +104,7 @@ object Verki {
                     for (n in D.sonNotlar(v, 20)) addJsonObject {
                         put("id", n.id); put("kategori", D.kategori(v, n.kategori)?.ad ?: "Genel"); put("baslik", D.baslik(n))
                         put("yazi", n.yazi.trim().let { if (it.length > 300) it.take(300) + "…" else it })
-                        if (n.maddeler.isNotEmpty()) putJsonArray("maddeler") { n.maddeler.forEach { m -> add((if (m.tamam) "[x] " else "[ ] ") + m.yazi.take(80)) } }
+                        if (n.maddeler.isNotEmpty()) putJsonArray("maddeler") { n.maddeler.take(10).forEach { m -> add((if (m.tamam) "[x] " else "[ ] ") + m.yazi.take(80)) }; if (n.maddeler.size > 10) add("… ${n.maddeler.size - 10} madde daha") }
                         if (n.tamam) put("bitti", true); if (n.sabit) put("sabit", true); if (n.fotolar.isNotEmpty()) put("fotograf", n.fotolar.size)
                         D.hatirlatma(v, n)?.let { h -> put("hatirlatma", "${h.tarih} ${h.saat ?: ""}".trim()) }
                     }
@@ -355,7 +355,9 @@ object Verki {
             if (simdi != yeni) { atlanan++; continue }
             v[k] = if (eski == YOK) JsonNull else eski
         }
-        try { Uyg.v = JSON.decodeFromJsonElement(Veri.serializer(), JsonObject(v)) } catch (_: Exception) { Uyg.goster("Geri alınamadı"); return }
+        Defter.kaydetBekleyen()
+        try { Uyg.v = JSON.decodeFromJsonElement(Veri.serializer(), JsonObject(v)).also { D.yetimleriGenele(it) } } catch (_: Exception) { Uyg.goster("Geri alınamadı"); return }
+        Defter.disDegisim++
         m.geriAlindi = true; m.fark = null
         val i = mesajlar.indexOf(m); if (i >= 0) mesajlar[i] = m
         Uyg.kaydet(); Uyg.yenile()
@@ -423,6 +425,7 @@ object Verki {
         var yapilan = emptyList<Pair<String, String>>()
         var fark: JsonObject? = null
         if (islemler.isNotEmpty()) {
+            Defter.kaydetBekleyen() // açık notta yazılmamış harf kalmasın
             val once = agac()
             val yeniler = mutableMapOf<String, Plan>()
             val yap = mutableListOf<Pair<String, String>>(); val yapma = mutableListOf<Pair<String, String>>()
@@ -437,6 +440,7 @@ object Verki {
             if (yap.isNotEmpty()) { yapilan = yap + yapma; fark = fark(once, agac()) }
             else if (hedef == null && islemler.any { it.s("tur") != "git" }) metin += "\n(Bunu uygulamada bulamadım, bir daha söyler misin?)"
         }
+        if (fark != null) Defter.disDegisim++ // açık not sayfası Verki'nin yazdığını hemen göstersin
         val m = Mesaj("verki", metin, yapilan = yapilan, fark = fark)
         mesajlar.add(m)
         while (mesajlar.size > 40) mesajlar.removeAt(0)
@@ -519,9 +523,9 @@ fun VerkiSayfa() {
         Yazi("Verki, Google'ın ücretsiz yapay zekâsı Gemini ile çalışır. Kendi ücretsiz anahtarını bir kez bağlaman yeter; iki dakika sürer.", 14.5.sp, renk = r.soluk, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
         Dugme("Anahtarı bağla") { anahtarFormu() }
     }
-    if (!v.verkiGizlilik) Serit(r.markaZ, "🔒", if (Verki.sunucu) "Cevap verebilmem için yazdıkların, planlarının ve defterinin özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz."
+    if (!v.verkiGizlilik || v.verkiGizlilikSurum < 2) Serit(r.markaZ, "🔒", if (Verki.sunucu) "Cevap verebilmem için yazdıkların, planlarının ve defterinin özeti yapay zekâ servisine (Google Gemini, yoğunsa Mistral) gider. Başka bir yerde saklanmaz."
         else "Cevap verebilmem için yazdıkların, planlarının ve defterinin özeti senin anahtarınla doğrudan Google Gemini'ye gider. Başka bir yere gitmez.", "Anladım") {
-        Uyg.degistir { Uyg.v.verkiGizlilik = true }
+        Uyg.degistir { Uyg.v.verkiGizlilik = true; Uyg.v.verkiGizlilikSurum = 2 }
     }
     for (m in Verki.mesajlar) {
         if (m.rol == "kullanici") {

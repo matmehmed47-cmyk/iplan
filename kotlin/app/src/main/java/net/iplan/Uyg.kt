@@ -83,17 +83,23 @@ object Uyg {
 
     // ---------- değişiklik ----------
     /** Her değişiklik buradan geçer: kaydedilir, ekran yenilenir, 5 saniye geri alınabilir. */
+    /** İşlemden hemen sonra açık defter notunun hali: Geri al'a kadar değişmediyse not da tamamen geri alınır. */
+    private var sonrasi: String? = null
+    private fun acikNotIzi(): String? = if (ekran == "defterNot") Defter.notId?.let { D.not(v, it) }?.let { it.baslik + "\u0000" + it.yazi + "\u0000" + it.maddeler } else null
     fun degistir(mesaj: String? = null, geriAlinir: Boolean = true, fn: () -> Unit) {
         val once = v.yazi()
         fn()
+        sonrasi = acikNotIzi()
         kaydet(); yenile()
         if (mesaj != null) goster(mesaj, if (geriAlinir) ({ geriDon(once) }) else null)
     }
     fun geriDon(once: String) {
+        Defter.kaydetBekleyen()
         // Açık defter notunda o arada yazılanlar geri alınmaz (yalnız yapılan işlem geri alınır)
-        val acik = if (ekran == "defterNot") Defter.notId?.let { D.not(v, it) } else null
+        val acik = if (ekran == "defterNot" && acikNotIzi() != sonrasi) Defter.notId?.let { D.not(v, it) } else null
         veriOku(once)?.let { y ->
             if (acik != null) D.not(y, acik.id)?.let { x -> x.baslik = acik.baslik; x.yazi = acik.yazi; x.maddeler = acik.maddeler.map { it.copy() }.toMutableList() }
+            D.yetimleriGenele(y)
             v = y
         }
         Defter.disDegisim++

@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 object VerkiYerel {
     private val MODELLER = listOf("gemini-3.1-flash-lite", "gemini-3.5-flash")
-    private const val MESAJ_UZUNLUGU = 600
+    private const val MESAJ_UZUNLUGU = 3000
     private const val EN_COK_MESAJ = 10
     private const val OZET_UZUNLUGU = 20000
     const val ANAHTAR_YOK = 1001
@@ -183,7 +183,7 @@ Anlamı değiştirme, yeni bilgi ekleme, cevap verme, yorum yapma. Emin olmadı�
                 } }
             }
             putJsonObject("generationConfig") {
-                put("temperature", 0.3); put("maxOutputTokens", 800); putJsonObject("thinkingConfig") { put("thinkingBudget", 0) }
+                put("temperature", 0.3); put("maxOutputTokens", 2000); putJsonObject("thinkingConfig") { put("thinkingBudget", 0) }
                 put("responseMimeType", "application/json"); put("responseSchema", SEMA)
             }
         }

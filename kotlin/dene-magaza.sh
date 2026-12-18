@@ -10,9 +10,12 @@ kaydir() { for i in 1 2 3 4 5; do if bul "$1" >/dev/null; then return 0; fi; adb
 adb shell am start -W -n $Q --ez demo true --es ekran defter >/dev/null; cek magaza-defter 4
 adb shell am start -W -n $Q --es ac notAc --es baslik "Sayfa 75" >/dev/null; cek magaza-not 4
 adb shell input keyevent 111; sleep 1; cek magaza-not 1
+# Not sayfası açık kalmasın: uygulama kapatılıp formla yeniden açılır
+adb shell am force-stop net.iplan.app; sleep 1
 adb shell am start -W -n $Q --ez demo true --es ekran ana --es ac ekle >/dev/null; sleep 3
 tikla "Örn: Dişçiye git"; adb shell input text "Vitamin%sal"; sleep 1; adb shell input keyevent 111; sleep 1
 kaydir "＋ Bir saat daha"; tikla "＋ Bir saat daha"; tikla "＋ Bir saat daha"
 kaydir "Her gün"; tikla "Her gün" tam
-adb shell input swipe 540 1100 540 1350; sleep 1; cek magaza-coksaat 1
+cek magaza-coksaat 1
+bul "Bir saat daha" >/dev/null && echo "mağaza: çok saatli form çekildi" || echo "mağaza: çok saatli form AÇILMADI"
 adb shell am force-stop net.iplan.app

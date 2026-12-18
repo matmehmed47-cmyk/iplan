@@ -27,7 +27,7 @@ fun gunListesi(d: String): List<Kalem> {
         .map { Kalem("is", it, null, d, it.durum, it.id, M.bittiMi(it), it.durum == "bekliyor", M.gorev(v, it.planId, it.gorevId)?.saat) }
     val notlar = if (durdu && v.ara?.notSus == true) emptyList() else M.gunNotlari(v, d).map {
         val dr = M.notDurum(v, it, d)
-        Kalem("not", null, it, d, dr, "${it.id}|$d", dr == "yapildi", dr == "bekliyor", it.saat)
+        Kalem("not", null, it, d, dr, "${it.id}|$d", dr == "yapildi", dr == "bekliyor", M.notGorunenSaat(it, d, b, M.simdiSaat()))
     }
     val saatli = (notlar + isler).filter { it.saat != null }.sortedBy { it.saat }
     val kacan = if (d < b && !durdu) M.kalanlar(v).filter { it.asil == d }.map { Kalem("is", it, null, d, "kacirildi", "k" + it.id, false, false, null) } else emptyList()
@@ -106,7 +106,7 @@ fun notMenu(n: Not, d: String) = Uyg.ac {
     val v = Uyg.v
     val bitti = M.notDurum(v, n, d) == "yapildi"
     val tekrarli = n.tekrar != "yok"
-    SheetBaslik(n.baslik, "${gunAdi(d)}${if (n.saat != null) " · 🔔 ${n.saat}" else " · saat yok"}${if (tekrarli) " · " + TEKRAR_AD[n.tekrar] else ""}")
+    SheetBaslik(n.baslik, "${gunAdi(d)}${if (n.saat != null) " · 🔔 ${M.notSaatYazi(n)}" else " · saat yok"}${if (tekrarli) " · " + TEKRAR_AD[n.tekrar] else ""}")
     if (n.aciklama.isNotEmpty()) Rehber(n.aciklama)
     Spacer(Modifier.height(10.dp))
     val dn = n.defter?.let { D.not(v, it) }?.takeIf { it.silindi == null }
@@ -164,7 +164,7 @@ fun Satir(x: Kalem) {
     val bilgi = if (x.tur == "is") {
         val g = M.gorev(v, x.o!!.planId, x.o.gorevId)
         "${planSimge(x.o)} ${M.plan(v, x.o.planId)?.ad ?: ""}${if ((g?.dk ?: 0) > 0) " · ${g!!.dk} dk" else ""}"
-    } else (if (x.n!!.saat != null) "🔔 hatırlatma var" else "gün içinde")
+    } else (if (M.notSaatleri(x.n!!).size > 1) "🔔 ${M.notSaatYazi(x.n)}" else if (x.n.saat != null) "🔔 hatırlatma var" else "gün içinde")
     val menu = { if (x.tur == "is") isMenu(x.o!!) else notMenu(x.n!!, x.d) }
     Box(Modifier.fillMaxWidth().padding(bottom = 10.dp).alpha(if (kacti) .6f else if (x.durum == "yapilmadi") .75f else 1f)
         .then(if (soluk) Modifier.clip(RoundedCornerShape(18.dp)).background(r.zemin2) else Modifier.kart(r, 18.dp))) {

@@ -16,6 +16,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -70,7 +72,7 @@ fun AnaSayfa() {
             }
             for ((n, g) in gorunen) {
                 val t = M.tarihOku(g); val f = M.gunFarki(d, g)
-                val altY = "${if (f == 1) "Yarın" else if (f < 7) M.GUNLER[M.haftaGunu(g)] else "$f gün sonra"}${if (n.saat != null) " · ⏰ " + n.saat else ""}${if (n.tekrar != "yok") " · 🔁" else ""}"
+                val altY = "${if (f == 1) "Yarın" else if (f < 7) M.GUNLER[M.haftaGunu(g)] else "$f gün sonra"}${if (n.saat != null) " · ⏰ " + M.notSaatYazi(n) else ""}${if (n.tekrar != "yok") " · 🔁" else ""}"
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x29FFFFFF)).clickable { notMenu(n, g) }.padding(9.dp, 9.dp, 12.dp, 9.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.size(44.dp, 46.dp).clip(RoundedCornerShape(11.dp)).background(Color.White), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -413,6 +415,7 @@ fun ekleFormu(n0: Not?, tarih: String?) = Uyg.ac {
             if (t.toLocalDate() == java.time.LocalDate.now()) "%02d:00".format(t.hour) else "09:00"
         })
     }
+    var ekler by remember { mutableStateOf(if (n != null) M.notSaatleri(n).drop(1) else emptyList()) }
     var tekrar by remember { mutableStateOf(n?.tekrar ?: "yok") }
     var onceden by remember { mutableStateOf(M.oncedenTemiz(n?.onceden)) }
     var gecti by remember { mutableStateOf(false) }
@@ -421,22 +424,24 @@ fun ekleFormu(n0: Not?, tarih: String?) = Uyg.ac {
         val ad = baslik.trim()
         if (ad.isEmpty()) { hata = true; Uyg.goster("Önce ne yapacağını yaz"); return }
         val t = when (gunSecim) { "bugun" -> b; "yarin" -> M.gunEkle(b, 1); else -> secTarih }
-        val s = if (saatVar) saat else null
+        val (s, ek) = if (saatVar) M.notSaatDuzen(listOf(saat) + ekler) else null to emptyList()
+        val hepsi = listOfNotNull(s) + ek
         var tt = t
         if (n != null && kapsam == "hepsi" && n.tekrar != "yok" && t == ilkTarih) tt = n.tarih
-        if (tekrar == "yok" && s != null && M.saatMs(t, s) <= System.currentTimeMillis()) { gecti = true; return }
+        // Birden çok saatte, en az biri gelecekteyse kurulur (geçenler o gün atlanır)
+        if (tekrar == "yok" && s != null && M.saatMs(t, hepsi.last()) <= System.currentTimeMillis()) { gecti = true; return }
         val on = if (s != null && onceden.isNotEmpty()) onceden else null
         Uyg.kapat()
-        val mesaj = if (yeni) "Eklendi ✓ ${gunAdi(t)}${if (s != null) " ${s}'de hatırlatacağım ⏰" else if (t == b && M.saatMs(b, v.ayar.ogle) <= System.currentTimeMillis()) " · bugünün hatırlatması geçti, listede duruyor" else ""}" else "Güncellendi"
+        val mesaj = if (yeni) "Eklendi ✓ ${gunAdi(t)}${if (hepsi.size > 1) " ${hepsi.size} saatte hatırlatacağım ⏰" else if (s != null) " ${s}'de hatırlatacağım ⏰" else if (t == b && M.saatMs(b, v.ayar.ogle) <= System.currentTimeMillis()) " · bugünün hatırlatması geçti, listede duruyor" else ""}" else "Güncellendi"
         Uyg.degistir(mesaj) {
             val vv = Uyg.v
-            if (n == null) vv.notlar.add(Not(M.kimlik("n"), ad, tt, s, tekrar, emptyList(), "", true, on))
+            if (n == null) vv.notlar.add(Not(M.kimlik("n"), ad, tt, s, tekrar, emptyList(), "", true, on, ekSaatler = ek))
             else {
                 val k = vv.notlar.find { it.id == n.id } ?: return@degistir
                 if (kapsam == "bu") {
                     k.istisna = k.istisna + (tarih ?: k.tarih)
-                    vv.notlar.add(Not(M.kimlik("n"), ad, tt, s, "yok", emptyList(), k.aciklama, true, on))
-                } else { k.baslik = ad; k.tarih = tt; k.saat = s; k.tekrar = tekrar; k.onceden = on }
+                    vv.notlar.add(Not(M.kimlik("n"), ad, tt, s, "yok", emptyList(), k.aciklama, true, on, ekSaatler = ek))
+                } else { k.baslik = ad; k.tarih = tt; k.saat = s; k.ekSaatler = ek; k.tekrar = tekrar; k.onceden = on }
             }
         }
         Uyg.secGun = tt
@@ -457,16 +462,29 @@ fun ekleFormu(n0: Not?, tarih: String?) = Uyg.ac {
         }
     }
     Soru(3, "Kaçta hatırlatayım?") {
-        Secimler { Secim(saatVar, "🕒 Saat yaz") { saatVar = true }; Secim(!saatVar, "Saat yok") { saatVar = false; gecti = false } }
+        Secimler { Secim(saatVar, "🕒 Saat yaz") { saatVar = true }; Secim(!saatVar, "Saat yok") { saatVar = false; ekler = emptyList(); gecti = false } }
         if (saatVar) {
             Spacer(Modifier.height(8.dp)); SaatSec(saat) { saat = it; gecti = false }
+            ekler.forEachIndexed { j, es ->
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SaatSec(es) { yeniS -> ekler = ekler.toMutableList().also { it[j] = yeniS }; gecti = false }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(rk.kirmiziZ).clickable { ekler = ekler.filterIndexed { k, _ -> k != j }; gecti = false }
+                        .semantics { contentDescription = "Saati sil ${j + 2}" }, contentAlignment = Alignment.Center) { Yazi("🗑️", 16.sp) }
+                }
+            }
+            if (ekler.size < M.NOT_SAAT_SINIR - 1) {
+                Spacer(Modifier.height(8.dp))
+                Dugme("＋ Bir saat daha", tur = Tur.IKINCIL, tam = false, kucuk = true) { ekler = ekler + M.sonrakiSaat(listOf(saat) + ekler); gecti = false }
+            }
             Spacer(Modifier.height(10.dp))
             Secimler { (listOf(15, 60, 1440) + onceden).distinct().sorted().forEach { m -> Secim(m in onceden, "🔔 ${M.oncedenYazi(m)} önce") { onceden = if (m in onceden) onceden - m else M.oncedenTemiz(onceden + m) } } }
         }
         if (gecti) {
             Yazi("Bu saat geçti, bildirim gelemez. Saati değiştir ya da yarına al.", 13.5.sp, K7, rk.kirmizi, Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(6.dp)); Secim(true, "Yarına al") { gunSecim = "yarin"; gecti = false }
-        } else Kucuk(if (saatVar) (if (onceden.isNotEmpty()) "Bu saatte ve ${onceden.joinToString(", ") { M.oncedenYazi(it) + " önce" }} bildirim gelir." else "Tam bu saatte bildirim gelir. Önceden de haber istersen yukarıdan seç.")
+        } else Kucuk(if (saatVar && ekler.isNotEmpty()) "Bu saatlerin her birinde bildirim gelir${if (onceden.isNotEmpty()) " (önceden haberler de)" else ""}. \"Yaptım\" dersen o gün kalanı gelmez."
+            else if (saatVar) (if (onceden.isNotEmpty()) "Bu saatte ve ${onceden.joinToString(", ") { M.oncedenYazi(it) + " önce" }} bildirim gelir." else "Tam bu saatte bildirim gelir. Önceden de haber istersen yukarıdan seç.")
             else "Saat yoksa ${v.ayar.ogle}'deki günlük hatırlatmada gelir.", Modifier.padding(top = 2.dp))
     }
     Soru(4, "Tekrar etsin mi?") { Secimler { listOf("yok" to "Hayır", "gun" to "Her gün", "hafta" to "Her hafta", "ay" to "Her ay").forEach { (k, y) -> Secim(tekrar == k, y) { tekrar = k } } } }

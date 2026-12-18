@@ -38,6 +38,7 @@ if [ -f play-debug.apk ]; then
   adb shell input swipe 540 1500 540 600; cek 8-play-anahtar-2 2
   bash kotlin/dene-kalan.sh || true
   bash kotlin/dene-defter.sh || true
+  bash kotlin/dene-coksaat.sh || true
 fi
 adb logcat -d > ekranlar/logcat.txt
 if grep -E "FATAL EXCEPTION|AndroidRuntime: (java|kotlin)" ekranlar/logcat.txt; then

@@ -605,6 +605,13 @@ object M {
         val l = saatler.filter { SAAT_RE.matches(it) && it.substring(0, 2).toInt() < 24 && it.substring(3).toInt() < 60 }.distinct().sorted().take(NOT_SAAT_SINIR)
         return l.firstOrNull() to l.drop(1)
     }
+    /** "＋ Bir saat daha" için önerilen saat: son saatin bir saat sonrası; gece yarısını geçerse boş bir saat. */
+    fun sonrakiSaat(saatler: List<String>): String {
+        val son = saatler.lastOrNull() ?: "09:00"; val dk = son.substring(3)
+        val dolu = saatler.toSet()
+        val aday = (son.substring(0, 2).toInt() + 1..23).map { "%02d:%s".format(it, dk) } + (0..23).map { "%02d:%s".format(it, dk) }
+        return aday.firstOrNull { it !in dolu } ?: son
+    }
     /** Listede gösterilecek saat: bugünse sıradaki (hepsi geçtiyse sonuncu), başka günse ilki. */
     fun notGorunenSaat(n: Not, d: String, bugun: String, simdi: String): String? {
         val l = notSaatleri(n); if (l.size <= 1) return n.saat

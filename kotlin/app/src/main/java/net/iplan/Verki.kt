@@ -68,6 +68,7 @@ object Verki {
                             for (x in l) addJsonObject {
                                 put("id", x.anahtar); put("ad", x.ad()); put("tur", if (x.tur == "is") "plan işi" else "hatırlatma")
                                 koy("saat", x.saat); put("durum", x.durum)
+                                x.n?.let { nn -> if (nn.ekSaatler.isNotEmpty()) putJsonArray("saatler") { M.notSaatleri(nn).forEach { add(it) } } }
                                 x.n?.onceden?.let { o -> putJsonArray("onceden") { o.forEach { add(it) } } }
                             }
                         }
@@ -92,6 +93,7 @@ object Verki {
             putJsonArray("hatirlatmalar") {
                 for (n in v.notlar.filter { it.tekrar != "yok" || it.tarih >= M.gunEkle(d, 15) }.take(40)) addJsonObject {
                     put("id", n.id); put("ad", n.baslik); put("ilkTarih", n.tarih); koy("saat", n.saat); put("tekrar", n.tekrar)
+                    if (n.ekSaatler.isNotEmpty()) putJsonArray("ekSaatler") { M.notSaatleri(n).drop(1).forEach { add(it) } }
                     n.onceden?.let { o -> putJsonArray("onceden") { o.forEach { add(it) } } }
                 }
             }
@@ -149,10 +151,14 @@ object Verki {
             "ekle" -> {
                 val baslik = e.s("baslik"); val t = e.s("tarih")
                 if (baslik.isNullOrEmpty() || !tarih(t)) return null
-                val s = e.s("saat").takeIf { saat(it) }
+                val (s, ekS) = e.s("saat").takeIf { saat(it) }?.let { M.notSaatDuzen(listOf(it) + e.liste("ekSaatler").map { x -> x.content }) } ?: (null to emptyList())
                 val tekrar = e.s("tekrar").takeIf { it in listOf("gun", "hafta", "ay") } ?: "yok"
                 var onceden = if (s != null) M.oncedenTemiz(e.liste("onceden").mapNotNull { it.intOrNull }) else emptyList()
                 val ayni = if (tekrar == "yok") v.notlar.find { it.tekrar == "yok" && it.tarih == t && kucuk(it.baslik) == kucuk(baslik) } else null
+                if (ayni != null && ekS.isNotEmpty() && ayni.saat != null) {
+                    val (a1, a2) = M.notSaatDuzen(M.notSaatleri(ayni) + listOfNotNull(s) + ekS); ayni.saat = a1; ayni.ekSaatler = a2
+                    return "🔔" to "${ayni.baslik}: ${M.notSaatYazi(ayni)} saatlerinde hatırlatacağım (yeni kayıt açmadım)"
+                }
                 if (ayni != null) {
                     val as_ = ayni.saat
                     if (s != null && as_ != null && s < as_) onceden = onceden + ((M.saatMs(t!!, as_) - M.saatMs(t, s)) / 60000).toInt()
@@ -162,8 +168,9 @@ object Verki {
                     val yeniEk = yeni.filter { it !in eski }
                     return "🔔" to if (yeniEk.isNotEmpty()) "${ayni.baslik}: ayrıca ${oncedenYaz(yeniEk)} haber vereceğim (yeni kayıt açmadım)" else "${ayni.baslik} zaten var, ikinci kez eklemedim"
                 }
-                v.notlar.add(Not(M.kimlik("n"), baslik, t!!, s, tekrar, emptyList(), "", true, onceden.ifEmpty { null }))
-                return "➕" to "$baslik · ${gunAdi(t)}${if (s != null) " $s" else ""}${if (tekrar != "yok") " · " + TEKRAR_AD[tekrar] else ""}${if (onceden.isNotEmpty()) " · 🔔 " + oncedenYaz(onceden) else ""}"
+                val yeniN = Not(M.kimlik("n"), baslik, t!!, s, tekrar, emptyList(), "", true, onceden.ifEmpty { null }, ekSaatler = ekS)
+                v.notlar.add(yeniN)
+                return "➕" to "$baslik · ${gunAdi(t)}${if (s != null) " " + M.notSaatYazi(yeniN) else ""}${if (tekrar != "yok") " · " + TEKRAR_AD[tekrar] else ""}${if (onceden.isNotEmpty()) " · 🔔 " + oncedenYaz(onceden) else ""}"
             }
             "notDegistir" -> {
                 val n = notBulId(e.s("id"))?.first ?: return null
@@ -171,10 +178,14 @@ object Verki {
                 e.s("tarih")?.takeIf { tarih(it) }?.let { n.tarih = it }
                 val s = e.s("saat"); if (s == "yok") n.saat = null else if (saat(s)) n.saat = s
                 e.s("tekrar")?.takeIf { it in listOf("yok", "gun", "hafta", "ay") }?.let { n.tekrar = it }
+                val ekl = e.liste("ekSaatler").map { it.content }
+                if (ekl.isNotEmpty()) n.ekSaatler = if ("yok" in ekl) emptyList() else ekl
+                val ns = n.saat
+                if (ns == null) n.ekSaatler = emptyList() else { val (a1, a2) = M.notSaatDuzen(listOf(ns) + n.ekSaatler); n.saat = a1; n.ekSaatler = a2 }
                 val on = e.liste("onceden").mapNotNull { it.intOrNull }
                 if (on.isNotEmpty()) { val o = if (0 in on) emptyList() else M.oncedenTemiz(on); n.onceden = o.ifEmpty { null } }
                 if (n.saat == null) n.onceden = null
-                return "✏️" to "${n.baslik} · ${gunAdi(n.tarih)}${if (n.saat != null) " " + n.saat else ""}${if (n.tekrar != "yok") " · " + TEKRAR_AD[n.tekrar] else ""}${n.onceden?.let { " · 🔔 " + oncedenYaz(it) } ?: ""}"
+                return "✏️" to "${n.baslik} · ${gunAdi(n.tarih)}${if (n.saat != null) " " + M.notSaatYazi(n) else ""}${if (n.tekrar != "yok") " · " + TEKRAR_AD[n.tekrar] else ""}${n.onceden?.let { " · 🔔 " + oncedenYaz(it) } ?: ""}"
             }
             "sil" -> {
                 val bn = notBulId(e.s("id"))

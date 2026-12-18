@@ -537,15 +537,19 @@ object M {
                     "Ara veriyorsun, hatırlatmalar susuyor. Hazırsan uygulamayı açıp arayı bitir.", emptyList(), emptyList())
             }
             for (n in notlar) {
-                val saat = n.saat ?: continue
-                for (m in oncedenTemiz(n.onceden)) {
-                    val z = saatMs(d, saat) - m * 60_000L
-                    if (z > simdi) out += alarm(sayiId("not${n.id}$d@$m"), "not", z, "🔔 ${n.baslik}",
-                        "${oncedenYazi(m)} sonra · ${if (m >= 1440) GUNLER[haftaGunu(d)] + " " else ""}⏰ $saat", listOf("not|${n.id}|$d"), listOf("yapildi"), true)
+                // Birden çok saat: her saat kendi bildirimi; ilk saatin kimliği eskisiyle aynı kalır (kurulu alarmlar bozulmaz)
+                val saatler = notSaatleri(n)
+                saatler.forEachIndexed { j, saat ->
+                    val ek = if (j > 0) "@$saat" else ""
+                    for (m in oncedenTemiz(n.onceden)) {
+                        val z = saatMs(d, saat) - m * 60_000L
+                        if (z > simdi) out += alarm(sayiId("not${n.id}$d$ek@$m"), "not", z, "🔔 ${n.baslik}",
+                            "${oncedenYazi(m)} sonra · ${if (m >= 1440) GUNLER[haftaGunu(d)] + " " else ""}⏰ $saat", listOf("not|${n.id}|$d"), listOf("yapildi"), true)
+                    }
+                    out += alarm(sayiId("not${n.id}$d$ek"), "not", saatMs(d, saat), n.baslik,
+                        "⏰ $saat${if (saatler.size > 1) " (${j + 1}/${saatler.size})" else ""}${if (n.aciklama.isNotEmpty()) " · " + n.aciklama else ""}", listOf("not|${n.id}|$d"), listOf("yapildi"))
+                        .apply { if (n.defter != null) put("defter", n.defter) }
                 }
-                out += alarm(sayiId("not${n.id}$d"), "not", saatMs(d, saat), n.baslik,
-                    "⏰ $saat${if (n.aciklama.isNotEmpty()) " · " + n.aciklama else ""}", listOf("not|${n.id}|$d"), listOf("yapildi"))
-                    .apply { if (n.defter != null) put("defter", n.defter) }
             }
             if (v.ayar.ozet && haftaGunu(d) == 6 && !durdu && v.planlar.any { it.aktif }) {
                 out += alarm(sayiId("ozet$d"), "ozet", saatMs(d, "20:00"), "Haftanın özeti hazır 📊",
@@ -591,6 +595,20 @@ object M {
         m % 60 == 0 -> "${m / 60} saat"
         m > 60 -> "${m / 60} saat ${m % 60} dk"
         else -> "$m dk"
+    }
+    const val NOT_SAAT_SINIR = 5
+    /** Hatırlatmanın bütün saatleri, sıralı (saati yoksa boş). */
+    fun notSaatleri(n: Not): List<String> { val s = n.saat ?: return emptyList(); return (listOf(s) + n.ekSaatler.filter { SAAT_RE.matches(it) }).distinct().sorted().take(NOT_SAAT_SINIR) }
+    fun notSaatYazi(n: Not): String = notSaatleri(n).joinToString(" · ")
+    /** Saat listesini düzenler: geçersizler atılır, sıralanır, tekrarsız, en çok 5. Dönen: (ilk saat, ek saatler). */
+    fun notSaatDuzen(saatler: List<String>): Pair<String?, List<String>> {
+        val l = saatler.filter { SAAT_RE.matches(it) && it.substring(0, 2).toInt() < 24 && it.substring(3).toInt() < 60 }.distinct().sorted().take(NOT_SAAT_SINIR)
+        return l.firstOrNull() to l.drop(1)
+    }
+    /** Listede gösterilecek saat: bugünse sıradaki (hepsi geçtiyse sonuncu), başka günse ilki. */
+    fun notGorunenSaat(n: Not, d: String, bugun: String, simdi: String): String? {
+        val l = notSaatleri(n); if (l.size <= 1) return n.saat
+        return if (d == bugun) l.firstOrNull { it >= simdi } ?: l.last() else l.first()
     }
     fun gorevSaatleri(g: Gorev?): List<String> { val s = g?.saat ?: return emptyList(); return (listOf(s) + g.ekSaatler).distinct().sorted() }
     private fun temizGorev(g: Gorev): Gorev {

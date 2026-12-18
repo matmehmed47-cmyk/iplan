@@ -84,6 +84,8 @@ data class Not(
     var bitis: String? = null,
     /** Defter notunun hatırlatmasıysa o notun kimliği */
     var defter: String? = null,
+    /** Aynı günün diğer hatırlatma saatleri (ilk saat `saat`ta). "Yaptım" o günün hepsini susturur. */
+    var ekSaatler: List<String> = emptyList(),
 )
 
 @Serializable

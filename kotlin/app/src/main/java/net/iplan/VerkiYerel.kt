@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  */
 object VerkiYerel {
     private val MODELLER = listOf("gemini-3.1-flash-lite", "gemini-3.5-flash")
-    private const val MESAJ_UZUNLUGU = 3000
+    private const val MESAJ_UZUNLUGU = 15000
     private const val EN_COK_MESAJ = 10
     private const val OZET_UZUNLUGU = 20000
     const val ANAHTAR_YOK = 1001
@@ -82,7 +82,7 @@ Anlamı değiştirme, yeni bilgi ekleme, cevap verme, yorum yapma. Emin olmadı�
     private val LISTELER = listOf("plan", "ekle", "notDegistir", "sil", "aktar", "isaretle", "planGorev", "ara", "ayar", "defter")
 
     /** Modelin cevabını güvenli, sınırlı bir işlem listesine çevirir (sunucudaki islemler() ile aynı). */
-    private fun islemler(s: JsonObject): JsonArray = buildJsonArray {
+    internal fun islemler(s: JsonObject): JsonArray = buildJsonArray {
         var n = 0
         fun kes(x: JsonElement?, k: Int = 80) = ((x as? JsonPrimitive)?.contentOrNull ?: "").trim().take(k)
         fun sayi(x: JsonElement?) = (x as? JsonPrimitive)?.doubleOrNull ?: 0.0
@@ -98,7 +98,7 @@ Anlamı değiştirme, yeni bilgi ekleme, cevap verme, yorum yapma. Emin olmadı�
                     "onceden" -> putJsonArray("onceden") { ((d as? JsonArray) ?: JsonArray(emptyList())).map { Math.round(sayi(it)).toInt() }.filter { it in 0..10080 }.take(3).forEach { add(it) } }
                     "ekSaatler" -> putJsonArray("ekSaatler") { ((d as? JsonArray) ?: JsonArray(emptyList())).map { kes(it, 5) }.filter { it == "yok" || Regex("^\\d\\d:\\d\\d$").matches(it) }.take(5).forEach { add(it) } }
                     "maddeler" -> putJsonArray("maddeler") { ((d as? JsonArray) ?: JsonArray(emptyList())).map { kes(it, 200) }.filter { it.isNotEmpty() }.take(20).forEach { add(it) } }
-                    else -> put(k, kes(d, when (k) { "id", "planId", "notId" -> 120; "yazi" -> 3000; else -> 80 }))
+                    else -> put(k, kes(d, when (k) { "id", "planId", "notId" -> 120; "yazi" -> 15000; else -> 80 }))
                 }
             }); n++
         }
@@ -183,7 +183,7 @@ Anlamı değiştirme, yeni bilgi ekleme, cevap verme, yorum yapma. Emin olmadı�
                 } }
             }
             putJsonObject("generationConfig") {
-                put("temperature", 0.3); put("maxOutputTokens", 2000); putJsonObject("thinkingConfig") { put("thinkingBudget", 0) }
+                put("temperature", 0.3); put("maxOutputTokens", 8192); putJsonObject("thinkingConfig") { put("thinkingBudget", 0) }
                 put("responseMimeType", "application/json"); put("responseSchema", SEMA)
             }
         }
@@ -203,19 +203,19 @@ Anlamı değiştirme, yeni bilgi ekleme, cevap verme, yorum yapma. Emin olmadı�
 
     private const val FOTO_OKU = """Bu fotoğraflar bir tahta, defter, kitap ya da çalışma kâğıdı sayfası. Üzerindeki yazıları ve matematik ifadelerini Türkçe düz metin olarak, sırasıyla ve aynen yaz. Kesirleri 3/4, üsleri 2^3 gibi yaz. Birden çok fotoğraf varsa her birini "Fotoğraf N:" satırıyla başlat. Yorum, açıklama ya da çözüm ekleme. Okunamayan yere [okunamadı] yaz. Fotoğrafta yazı yoksa yalnız "(yazı yok)" yaz."""
     /** Defter fotoğraflarındaki yazıyı okur (en çok 5 fotoğraf). Yalnız kullanıcının kendi anahtarıyla, isteyince çalışır. */
-    fun fotoOku(fotolar: List<java.io.File>, zaman: Int = 60_000): Pair<Int, String?> {
+    fun fotoOku(fotolar: List<java.io.File>, zaman: Int = 90_000): Pair<Int, String?> {
         val anahtar = GeminiAnahtar.oku() ?: return ANAHTAR_YOK to null
         val istek = buildJsonObject {
             putJsonArray("contents") { addJsonObject { put("role", "user"); putJsonArray("parts") {
                 addJsonObject { put("text", FOTO_OKU) }
                 for (f in fotolar.take(5)) addJsonObject { putJsonObject("inlineData") { put("mimeType", "image/jpeg"); put("data", Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)) } }
             } } }
-            putJsonObject("generationConfig") { put("temperature", 0); put("maxOutputTokens", 3000); putJsonObject("thinkingConfig") { put("thinkingBudget", 0) } }
+            putJsonObject("generationConfig") { put("temperature", 0); put("maxOutputTokens", 8192); putJsonObject("thinkingConfig") { put("thinkingBudget", 0) } }
         }
         var son = 502
         for (m in MODELLER) {
             val (k, t) = try { gemini(anahtar, m, istek, zaman) } catch (_: Exception) { -1 to "" }
-            if (k in 200..299 && t.isNotEmpty()) return 200 to t.take(6000)
+            if (k in 200..299 && t.isNotEmpty()) return 200 to t.take(15000)
             son = if (k == -1) -1 else hataKodu(k, t)
             if (son == ANAHTAR_GECERSIZ) break
         }

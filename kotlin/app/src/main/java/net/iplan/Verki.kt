@@ -395,7 +395,7 @@ object Verki {
         val gecmis = buildJsonArray { mesajlar.filter { !it.hata }.takeLast(10).forEach { m -> addJsonObject { put("rol", m.rol); put("metin", m.metin) } } }
         val govde = buildJsonObject { put("cihaz", cih); put("mesajlar", gecmis); put("ozet", ozet()) }
         Thread {
-            val sonuc = try { gonderHttp(govde, 30_000) } catch (_: Exception) { -1 to null }
+            val sonuc = try { gonderHttp(govde, 60_000) } catch (_: Exception) { -1 to null }
             ana.post { cevapGeldi(sonuc.first, sonuc.second) }
         }.start()
     }

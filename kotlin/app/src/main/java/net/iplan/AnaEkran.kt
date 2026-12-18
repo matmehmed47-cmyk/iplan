@@ -334,8 +334,8 @@ class AnaEkran : ComponentActivity() {
         if (u == null) return@registerForActivityResult
         val bas = try { contentResolver.openInputStream(u)?.use { it.readNBytesUyumlu(2) } } catch (_: Exception) { null }
         if (bas != null && Yedek.zipMi(bas)) { zipYedekOku(u); return@registerForActivityResult }
-        // Yedek en çok 5 MB olabilir; daha büyüğü yedek değildir, belleği doldurup çökertmesin.
-        val sinir = 5 * 1024 * 1024
+        // Yedek en çok 50 MB olabilir; daha büyüğü yedek değildir, belleği doldurup çökertmesin.
+        val sinir = 50 * 1024 * 1024
         val b = try { contentResolver.openInputStream(u)?.use { it.readNBytesUyumlu(sinir + 1) } } catch (_: Exception) { null }
         when {
             b == null -> Uyg.goster("Dosya açılamadı")

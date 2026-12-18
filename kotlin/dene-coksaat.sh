@@ -47,7 +47,8 @@ n=$(saatSay); if [ "${n:-0}" = "2" ]; then yaz "✅ güncellenince 2 saat kaldı
 
 yaz "=== 5. Takvimde (yarın) ==="
 adb shell am start -W -n $Q --es ekran takvim >/dev/null; sleep 2
-# Kaydedince takvimde o gün (yarın) seçili kalır
-kaydir "Ilac"; cek c7-takvim 1
+# Takvim bugünle açılır; yarının gününe dokunulur (telefonun kendi saatine göre)
+YARIN=$(python3 -c "import datetime,sys; print((datetime.datetime.fromtimestamp(int(sys.argv[1])).date()+datetime.timedelta(1)).day)" $(adb shell date +%s | tr -d '\r'))
+tikla "$YARIN" tam; sleep 1; kaydir "Ilac"; cek c7-takvim 1
 varK "Ilac" "takvimde yarının listesinde"
-varK "🔔 " "takvim satırında saatler yazıyor"
+n=$(saatSay); if [ "${n:-0}" = "2" ]; then yaz "✅ takvim satırında 2 saat yan yana (🔔 ... · ...)"; else yaz "❌ takvim satırında saatler yok (${n:-0})"; fi

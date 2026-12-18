@@ -67,7 +67,7 @@ object Verki {
                         putJsonArray("isler") {
                             for (x in l) addJsonObject {
                                 put("id", x.anahtar); put("ad", x.ad()); put("tur", if (x.tur == "is") "plan işi" else "hatırlatma")
-                                koy("saat", x.saat); put("durum", x.durum)
+                                koy("saat", x.n?.saat ?: x.saat); put("durum", x.durum)
                                 x.n?.let { nn -> if (nn.ekSaatler.isNotEmpty()) putJsonArray("saatler") { M.notSaatleri(nn).forEach { add(it) } } }
                                 x.n?.onceden?.let { o -> putJsonArray("onceden") { o.forEach { add(it) } } }
                             }
@@ -155,7 +155,7 @@ object Verki {
                 val tekrar = e.s("tekrar").takeIf { it in listOf("gun", "hafta", "ay") } ?: "yok"
                 var onceden = if (s != null) M.oncedenTemiz(e.liste("onceden").mapNotNull { it.intOrNull }) else emptyList()
                 val ayni = if (tekrar == "yok") v.notlar.find { it.tekrar == "yok" && it.tarih == t && kucuk(it.baslik) == kucuk(baslik) } else null
-                if (ayni != null && ekS.isNotEmpty() && ayni.saat != null) {
+                if (ayni != null && s != null && (ekS.isNotEmpty() || ayni.saat == null)) {
                     val (a1, a2) = M.notSaatDuzen(M.notSaatleri(ayni) + listOfNotNull(s) + ekS); ayni.saat = a1; ayni.ekSaatler = a2
                     return "🔔" to "${ayni.baslik}: ${M.notSaatYazi(ayni)} saatlerinde hatırlatacağım (yeni kayıt açmadım)"
                 }

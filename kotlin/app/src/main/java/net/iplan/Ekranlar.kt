@@ -432,7 +432,7 @@ fun ekleFormu(n0: Not?, tarih: String?) = Uyg.ac {
         if (tekrar == "yok" && s != null && M.saatMs(t, hepsi.last()) <= System.currentTimeMillis()) { gecti = true; return }
         val on = if (s != null && onceden.isNotEmpty()) onceden else null
         Uyg.kapat()
-        val mesaj = if (yeni) "Eklendi ✓ ${gunAdi(t)}${if (hepsi.size > 1) " ${hepsi.size} saatte hatırlatacağım ⏰" else if (s != null) " ${s}'de hatırlatacağım ⏰" else if (t == b && M.saatMs(b, v.ayar.ogle) <= System.currentTimeMillis()) " · bugünün hatırlatması geçti, listede duruyor" else ""}" else "Güncellendi"
+        val mesaj = if (yeni) "Eklendi ✓ ${gunAdi(t)}${if (hepsi.size > 1) hepsi.count { tekrar != "yok" || M.saatMs(t, it) > System.currentTimeMillis() }.let { k -> " $k saatte hatırlatacağım ⏰" } else if (s != null) " ${s}'de hatırlatacağım ⏰" else if (t == b && M.saatMs(b, v.ayar.ogle) <= System.currentTimeMillis()) " · bugünün hatırlatması geçti, listede duruyor" else ""}" else "Güncellendi"
         Uyg.degistir(mesaj) {
             val vv = Uyg.v
             if (n == null) vv.notlar.add(Not(M.kimlik("n"), ad, tt, s, tekrar, emptyList(), "", true, on, ekSaatler = ek))

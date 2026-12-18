@@ -547,8 +547,9 @@ object M {
                         if (z > simdi) out += alarm(sayiId("not${n.id}$d$ek@$m"), "not", z, "🔔 ${n.baslik}",
                             "${oncedenYazi(m)} sonra · ${if (m >= 1440) GUNLER[haftaGunu(d)] + " " else ""}⏰ $saat", listOf("not|${n.id}|$d"), listOf("yapildi"), true)
                     }
+                    // kosullu: uygulama kapalıyken bildirimden "Yaptım" denmişse o günün sonraki bildirimleri çalmaz
                     out += alarm(sayiId("not${n.id}$d$ek"), "not", saatMs(d, saat), n.baslik,
-                        "⏰ $saat${if (saatler.size > 1) " (${j + 1}/${saatler.size})" else ""}${if (n.aciklama.isNotEmpty()) " · " + n.aciklama else ""}", listOf("not|${n.id}|$d"), listOf("yapildi"))
+                        "⏰ $saat${if (saatler.size > 1) " (${j + 1}/${saatler.size})" else ""}${if (n.aciklama.isNotEmpty()) " · " + n.aciklama else ""}", listOf("not|${n.id}|$d"), listOf("yapildi"), true)
                         .apply { if (n.defter != null) put("defter", n.defter) }
                 }
             }

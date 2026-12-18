@@ -33,6 +33,8 @@ class CokSaatTest {
         assertEquals(listOf("09:00", "14:00", "21:00"), a.map { M.saatStr(it.getLong("zaman")) })
         assertEquals(3, a.map { it.getInt("id") }.distinct().size) // her bildirimin kimliği ayrı
         assertTrue(a[1].getString("metin").startsWith("⏰ 14:00 (2/3)"))
+        // Uygulama kapalıyken bildirimden "Yaptım" denirse telefon sonraki saatleri çalmadan önce bakar
+        a.forEach { assertTrue(it.optBoolean("kosullu")) }
         a.forEach { assertEquals("[\"not|n1|$gun\"]", it.getJSONArray("ids").toString()) } // hepsi aynı günü işaretler
         // Tekrarlı: ertesi gün yine üç saat
         assertEquals(3, notAlarmlari(v, M.saatMs(gun, "07:00")).count { M.tarihMs(it.getLong("zaman")) == M.gunEkle(gun, 1) })

@@ -486,7 +486,8 @@ object M {
             fun isSaati(o: Ornek) = gorev(v, o.planId, o.gorevId)?.saat
             val saatliIsler = isler.filter { isSaati(it) != null }
             val ogleIsler = isler.filter { isSaati(it) == null }
-            val notlar = if (durdu && v.ara?.notSus == true) emptyList() else gunNotlari(v, d).filter { it.hatirlat && notDurum(v, it, d) == "bekliyor" }
+            val notlar = if (durdu && v.ara?.notSus == true) emptyList() else gunNotlari(v, d).filter { it.hatirlat && notDurum(v, it, d) == "bekliyor" &&
+                (it.defter == null || v.defterNotlar.none { x -> x.id == it.defter && (x.tamam || x.silindi != null) }) }
             val saatsiz = notlar.filter { it.saat == null }
             val adlar = isler.map { isAdi(v, it) }
             if (ogleIsler.isNotEmpty() || saatsiz.isNotEmpty()) {

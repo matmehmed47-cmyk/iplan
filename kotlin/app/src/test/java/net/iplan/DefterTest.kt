@@ -248,6 +248,23 @@ class DefterTest {
         assertEquals("bekliyor", M.notDurum(v, h, "2026-12-18"))
     }
 
+    @Test fun bitmisNotunTasinanHatirlatmasiGelmez() {
+        val v = veri()
+        val n = D.notEkle(v, "genel", t0, "Ödev")
+        val h = D.hatirlatmaKur(v, n.id, "2026-12-18", "19:00")!!
+        D.tamamla(v, n.id, true, t0)
+        h.tarih = "2026-12-20" // takvimden başka güne taşındı
+        val alarmlar = M.alarmlar(v, M.saatMs("2026-12-17", "12:00"))
+        assertTrue((0 until alarmlar.length()).none { alarmlar.getJSONObject(it).optString("defter") == n.id })
+    }
+
+    @Test fun guvenliOlmayanFotoAdiReddedilir() {
+        assertNull(Yedek.guvenliAd("../veri.json"))
+        assertNull(Yedek.guvenliAd(".."))
+        assertNull(Yedek.guvenliAd("a/b.jpg"))
+        assertEquals("f_123.jpg", Yedek.guvenliAd("f_123.jpg"))
+    }
+
     @Test fun notSilinceHatirlatmaDaSilinir() {
         val v = veri()
         val a = D.notEkle(v, "genel", t0, "A"); D.hatirlatmaKur(v, a.id, "2026-12-18", "19:00")

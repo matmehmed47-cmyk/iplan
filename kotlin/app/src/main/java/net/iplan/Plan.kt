@@ -376,21 +376,30 @@ fun yedekGeldi(s: String, fotoKlasor: java.io.File? = null) {
     if (y == null) { Uyg.goster("Bu dosya bir iPlan yedeği değil"); return }
     val dn = y.defterNotlar.count { it.silindi == null }
     val foto = fotoKlasor?.list()?.size ?: 0
+    // Yedek dosyasındaki adlar denetlenir: güvensiz fotoğraf adı veriye girmez
+    y.defterNotlar.forEach { n -> n.fotolar = n.fotolar.mapNotNull { Yedek.guvenliAd(it) }.toMutableList() }
+    val simdikiFoto = Uyg.v.defterNotlar.sumOf { it.fotolar.size }
     Uyg.ac {
         SheetBaslik("Yedek yüklensin mi?", "${y.planlar.size} plan, ${y.notlar.size} hatırlatma" +
             (if (dn > 0) ", $dn defter notu" else "") + (if (foto > 0) " ve $foto fotoğraf" else "") + " var. Şu anki verilerin yerine geçer.")
+        if (simdikiFoto > 0 && foto == 0) Rehber("⚠️ Bu yedekte fotoğraf yok. Şu anki defterindeki $simdikiFoto fotoğraf silinir. Önce yeni bir yedek almanı öneririm.")
         Dugme("Evet, yükle") {
             Uyg.kapat()
-            if (fotoKlasor != null) try {
-                fotoKlasor.listFiles()?.forEach { it.copyTo(java.io.File(DefterDosya.klasor(), it.name), overwrite = true) }
-                fotoKlasor.deleteRecursively()
-            } catch (_: Exception) {}
-            Uyg.degistir("Yedek yüklendi") {
+            fun yukle() = Uyg.degistir("Yedek yüklendi") {
                 y.kurulum = true
                 if (y.olusturma.isEmpty()) y.olusturma = Uyg.bugun()
                 M.goceler(y, Uyg.bugun()); M.gunDonumu(y, Uyg.bugun())
                 Uyg.v = y
             }
+            if (fotoKlasor == null) { yukle(); return@Dugme }
+            Uyg.goster("Fotoğraflar yükleniyor…")
+            Thread {
+                try {
+                    fotoKlasor.listFiles()?.forEach { f -> Yedek.guvenliAd(f.name)?.let { f.copyTo(java.io.File(DefterDosya.klasor(), it), overwrite = true) } }
+                    fotoKlasor.deleteRecursively()
+                } catch (_: Exception) {}
+                android.os.Handler(android.os.Looper.getMainLooper()).post { yukle() }
+            }.start()
         }
         Spacer(Modifier.height(10.dp))
         Dugme("Vazgeç", tur = Tur.SADE) { Uyg.kapat() }

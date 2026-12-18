@@ -329,7 +329,10 @@ fun DefterNotSayfa(modifier: Modifier) {
             Defter.kaydetBekleyen()
             val x = D.not(Uyg.v, id)
             // Hiçbir şey yazılmadan çıkılan yeni not saklanmaz
-            if (x != null && x.silindi == null && D.bosMu(x)) { D.kaliciSil(Uyg.v, id); Uyg.kaydet(); Uyg.yenile() }
+            if (x != null && x.silindi == null && D.bosMu(x) && D.hatirlatma(Uyg.v, x) == null && id !in DefterDosya.isleniyor) {
+                if (x.guncelleme == x.olusturma) D.kaliciSil(Uyg.v, id) else D.sil(Uyg.v, id, Defter.simdi())
+                Uyg.kaydet(); Uyg.yenile()
+            }
         }
     }
     fun yaz() { if (D.notYaz(Uyg.v, id, baslik, yazi, Defter.simdi())) Defter.degisti() }
@@ -358,7 +361,7 @@ fun DefterNotSayfa(modifier: Modifier) {
                 D.hatirlatmaYazi(v, n, Uyg.bugun())?.let { y -> Box(Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(99.dp)).clickable { hatirlatmaFormu(n) }) { Etiket("$y · değiştir", r.markaZ, r.marka) } }
             }
             FotoIzgara(n)
-            BasicTextField(yazi, { yazi = it; yaz() }, Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(odak),
+            BasicTextField(yazi, { if (DefterSes.acik) DefterSes.birak(); yazi = it; yaz() }, Modifier.fillMaxWidth().heightIn(min = 200.dp).focusRequester(odak),
                 textStyle = TextStyle(fontSize = 17.sp, color = r.yazi, lineHeight = 25.sp), cursorBrush = SolidColor(r.marka),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 decorationBox = { ic -> Box { if (yazi.isEmpty()) Yazi("Yazmaya başla… Ödevler, sayfa numaraları, uzun notlar.", 17.sp, renk = r.soluk); ic() } })
@@ -452,7 +455,7 @@ fun MaddeListesi(n: DNot, ekleAcik: Boolean, ekleAc: () -> Unit) {
 fun MaddeSatir(n: DNot, m: DMadde) {
     Uyg.surum
     val r = rk
-    var y by remember(m.id) { mutableStateOf(m.yazi) }
+    var y by remember(m.id, Defter.disDegisim) { mutableStateOf(m.yazi) }
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(if (m.tamam) r.yesil else r.zemin2)
             .border(1.5.dp, if (m.tamam) r.yesil else r.cizgi, RoundedCornerShape(9.dp))
@@ -526,6 +529,7 @@ fun fotoOku(id: String) {
         val (kod, metin) = try { VerkiYerel.fotoOku(dosyalar) } catch (_: Throwable) { -1 to null }
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             if (metin != null) {
+                if (DefterSes.acik) DefterSes.birak()
                 Uyg.degistir("🦉 Fotoğraftaki yazıyı notun sonuna ekledim") {
                     D.not(Uyg.v, id)?.let { x -> D.notYaz(Uyg.v, id, x.baslik, x.yazi.trimEnd() + (if (x.yazi.isBlank()) "" else "\n\n") + "📷 Fotoğraftan:\n" + metin.trim(), System.currentTimeMillis()) }
                 }
@@ -587,8 +591,10 @@ object DefterSes {
 object DefterDosya {
     private const val EN = 1600 // en uzun kenar: tahtadaki yazı net, dosya ~300 KB
     fun klasor() = java.io.File(Uyg.baglam.filesDir, "defter").apply { mkdirs() }
-    fun sil(adlar: List<String>) { for (a in adlar) try { java.io.File(klasor(), a).delete(); onbellekSil(a) } catch (_: Exception) {} }
-    fun yedekFotolari(v: Veri): List<java.io.File> = v.defterNotlar.flatMap { it.fotolar }.distinct().map { java.io.File(klasor(), it) }.filter { it.isFile }
+    /** Fotoğraf eklenmekte olan notlar (o arada boş diye silinmesin). */
+    val isleniyor = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun sil(adlar: List<String>) { for (a in adlar.mapNotNull { Yedek.guvenliAd(it) }) try { java.io.File(klasor(), a).delete(); onbellekSil(a) } catch (_: Exception) {} }
+    fun yedekFotolari(v: Veri): List<java.io.File> = v.defterNotlar.flatMap { it.fotolar }.distinct().mapNotNull { Yedek.guvenliAd(it) }.map { java.io.File(klasor(), it) }.filter { it.isFile }
     /** Hiçbir notun kullanmadığı, 1 saatten eski dosyaları siler (yalnız açılışta). */
     fun sahipsizTemizle(v: Veri) {
         val k = klasor(); val adlar = k.list()?.toList() ?: return
@@ -599,11 +605,13 @@ object DefterDosya {
     /** Fotoğrafları arka planda küçültüp nota ekler. kaynaklar: her biri dosyayı yeniden açan bir işlev. */
     fun ekle(id: String, kaynaklar: List<() -> java.io.InputStream?>, sonra: () -> Unit = {}) {
         Uyg.goster(if (kaynaklar.size > 1) "${kaynaklar.size} fotoğraf ekleniyor…" else "Fotoğraf ekleniyor…")
+        isleniyor += id
         Thread {
             val adlar = mutableListOf<String>(); var bozuk = 0
             for (k in kaynaklar) { val a = try { kucult(k) } catch (_: Throwable) { null }; if (a != null) adlar += a else bozuk++ }
             try { sonra() } catch (_: Exception) {}
             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                isleniyor -= id
                 if (D.not(Uyg.v, id) == null) { sil(adlar); Uyg.goster("Not bulunamadı, fotoğraf eklenmedi"); return@post }
                 val t = System.currentTimeMillis()
                 var eklenen = listOf<String>()

@@ -449,7 +449,7 @@ class AnaEkran : ComponentActivity() {
         val e = i?.getStringExtra("ekran")
         if (e != null && Uyg.v.kurulum) Uyg.git(if (e == "planlar") "plan" else e)
         // Defter hatırlatması: bildirime dokununca not açılır
-        i?.getStringExtra("defternot")?.let { id -> i!!.removeExtra("defternot"); if (Uyg.v.kurulum) { val n = D.not(Uyg.v, id); if (n != null && n.silindi == null) { Uyg.kapat(); Defter.notAc(id) } } }
+        i?.getStringExtra("defternot")?.let { id -> i!!.removeExtra("defternot"); if (Uyg.v.kurulum) { val n = D.not(Uyg.v, id); if (n != null && n.silindi == null) { Defter.goruntu = null; Uyg.kapat(); Defter.notAc(id) } } }
         // Bildirimdeki "Gün seç": o iş için gün seçme ekranı açılır
         i?.getStringExtra("gunsec")?.let { id -> i!!.removeExtra("gunsec"); if (Uyg.v.kurulum) { val o = M.ornek(Uyg.v, id); if (o.durum == "bekliyor") gunSec(o) } }
         if (BuildConfig.DEBUG) when (i?.getStringExtra("ac")) {

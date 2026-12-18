@@ -281,7 +281,7 @@ object Yedek {
     }
 
     /** veri.json metnini döner, fotoğrafları hedef klasöre yazar. Bozuk, çok büyük ya da veri.json'suz dosyada null. */
-    fun zipOku(inp: java.io.InputStream, hedef: java.io.File, jsonSinir: Int = 5 shl 20, toplamSinir: Long = 400L shl 20): String? {
+    fun zipOku(inp: java.io.InputStream, hedef: java.io.File, jsonSinir: Int = 5 shl 20, toplamSinir: Long = 2048L shl 20): String? {
         hedef.deleteRecursively(); hedef.mkdirs()
         var json: String? = null
         var toplam = 0L

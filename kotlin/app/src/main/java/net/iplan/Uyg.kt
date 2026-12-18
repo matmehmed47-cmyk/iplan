@@ -90,7 +90,13 @@ object Uyg {
         if (mesaj != null) goster(mesaj, if (geriAlinir) ({ geriDon(once) }) else null)
     }
     fun geriDon(once: String) {
-        veriOku(once)?.let { v = it }
+        // Açık defter notunda o arada yazılanlar geri alınmaz (yalnız yapılan işlem geri alınır)
+        val acik = if (ekran == "defterNot") Defter.notId?.let { D.not(v, it) } else null
+        veriOku(once)?.let { y ->
+            if (acik != null) D.not(y, acik.id)?.let { x -> x.baslik = acik.baslik; x.yazi = acik.yazi; x.maddeler = acik.maddeler.map { it.copy() }.toMutableList() }
+            v = y
+        }
+        Defter.disDegisim++
         kaydet(); yenile(); goster("Geri alındı")
     }
     fun goster(mesaj: String, geriAl: (() -> Unit)? = null) { yudum = Yudum(mesaj, geriAl) }
